@@ -1,0 +1,10 @@
+{
+  "id": "doc-015",
+  "title": "AdventureWorks、AIモデルの調達方針を見直し",
+  "content": "AdventureWorksはAIモデルの調達方針を見直し、本番システムでは一般提供済みの機能のみを採用する原則を定めました。プレビュー機能は検証環境に限定して利用し、正式提供後に本番適用を判断します。この方針により、仕様変更に伴う手戻りの抑制を狙います。",
+  "publisher": "AdventureWorks",
+  "category": "ai-governance",
+  "language": "ja",
+  "published_date": "2026-06-09T03:20:00Z",
+  "url": "https://example.invalid/articles/doc-015"
+}

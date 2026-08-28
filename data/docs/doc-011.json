@@ -1,0 +1,10 @@
+{
+  "id": "doc-011",
+  "title": "Northwind、AI基盤の運用コストを可視化",
+  "content": "Northwindは、AI基盤の運用コストを用途別に可視化する仕組みを導入しました。検索処理と生成処理のコストを分離して計測した結果、全体費用の約6割が生成処理に起因していることが判明しています。同社は軽量モデルへの切り替えとキャッシュの活用でコスト最適化を進める方針です。",
+  "publisher": "Northwind",
+  "category": "ai-infrastructure",
+  "language": "ja",
+  "published_date": "2026-06-25T07:00:00Z",
+  "url": "https://example.invalid/articles/doc-011"
+}

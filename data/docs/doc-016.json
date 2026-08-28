@@ -1,0 +1,10 @@
+{
+  "id": "doc-016",
+  "title": "AdventureWorks migrates batch inference to spot capacity",
+  "content": "AdventureWorks moved non-urgent batch inference to interruptible capacity and cut monthly compute spend by about a third. Jobs are checkpointed so an interruption restarts from the last completed shard rather than the beginning.",
+  "publisher": "AdventureWorks",
+  "category": "ai-infrastructure",
+  "language": "en",
+  "published_date": "2026-04-30T18:00:00Z",
+  "url": "https://example.invalid/articles/doc-016"
+}

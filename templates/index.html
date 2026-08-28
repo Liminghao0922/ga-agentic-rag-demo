@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic RAG Debug Console</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg:#0f1117; --panel:#171a23; --panel-2:#1e222d; --border:#2a2f3d;
+    --text:#e6e8ee; --muted:#98a0b3; --accent:#4da3ff; --ok:#3fb950;
+    --warn:#d29922; --danger:#f85149; --violet:#a371f7;
+    --mono:"Cascadia Mono",Consolas,"SF Mono",Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:"Segoe UI","Yu Gothic UI",system-ui,sans-serif;line-height:1.55}
+  header{padding:14px 24px;border-bottom:1px solid var(--border);background:var(--panel);
+    position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  h1{margin:0;font-size:17px;white-space:nowrap}
+  .status{display:flex;gap:7px;flex-wrap:wrap;margin-left:auto}
+  .pill{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--border);
+    background:var(--panel-2);color:var(--muted)}
+  .pill b{color:var(--text);font-weight:600}
+  .pill.ok{border-color:#1f6f34;color:#8fdca3}
+  .pill.bad{border-color:#7a2b28;color:#ffb4b0}
+  main{max-width:1280px;margin:0 auto;padding:20px 24px 80px}
+  button{padding:9px 15px;border-radius:8px;border:1px solid var(--border);
+    background:var(--panel);color:var(--text);font-size:14px;font-family:inherit;cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#06121f;font-weight:600}
+  button.ghost{background:var(--panel-2);color:var(--muted);font-size:12.5px;padding:5px 11px}
+  button:disabled{opacity:.55;cursor:progress}
+  input,select,textarea{padding:9px 11px;border-radius:8px;border:1px solid var(--border);
+    background:var(--panel);color:var(--text);font-size:14px;font-family:inherit;width:100%}
+  textarea{font-family:var(--mono);font-size:12.5px;resize:vertical}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+  label{display:block;font-size:11.5px;color:var(--muted);text-transform:uppercase;
+    letter-spacing:.04em;margin-bottom:4px}
+  .field{margin-bottom:12px}
+  .hint{font-size:12px;color:var(--muted);margin-top:4px}
+  #config{border:1px solid var(--border);border-radius:12px;background:var(--panel);margin-bottom:16px}
+  .cfg-head{display:flex;align-items:center;gap:10px;padding:12px 16px;cursor:pointer}
+  .cfg-head h2{margin:0;font-size:14.5px;font-weight:600}
+  .cfg-head .chev{margin-left:auto;color:var(--muted);font-size:12px}
+  .cfg-body{padding:0 16px 16px;border-top:1px solid var(--border)}
+  .tabs{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}
+  .tabs button{font-size:13px;padding:6px 13px;background:var(--panel-2);color:var(--muted)}
+  .tabs button.active{background:var(--accent);border-color:var(--accent);color:#06121f;font-weight:600}
+  .tabpane{display:none}.tabpane.active{display:block}
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 14px}
+  .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center}
+  .testres{font-size:12.5px;padding:7px 11px;border-radius:7px;margin-top:9px;display:none}
+  .testres.show{display:block}
+  .testres.ok{background:#10281a;border:1px solid #1f6f34;color:#8fdca3}
+  .testres.bad{background:#2c1315;border:1px solid #7a2b28;color:#ffb4b0}
+  .testres .hint{color:inherit;opacity:.85}
+  .ask{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+  .ask input{flex:1 1 400px;width:auto;font-size:15px;padding:11px 13px}
+  .samples{margin-top:10px;display:flex;gap:7px;flex-wrap:wrap}
+  .modebar{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;align-items:end;
+    margin-top:14px;padding:14px 16px;border:1px solid var(--border);border-radius:12px;
+    background:var(--panel)}
+  .modebar .vs{color:var(--muted);font-size:13px;padding-bottom:9px;font-weight:600}
+  .modedesc{font-size:12px;color:var(--muted);margin-top:5px;min-height:32px}
+  section.stage{margin-top:16px;border:1px solid var(--border);border-radius:12px;
+    background:var(--panel);overflow:hidden}
+  .stage-head{display:flex;align-items:center;gap:10px;padding:12px 17px;
+    border-bottom:1px solid var(--border);background:var(--panel-2)}
+  .stage-head h2{margin:0;font-size:14.5px;font-weight:600}
+  .stage-head .note{margin-left:auto;color:var(--muted);font-size:12.5px}
+  .stage-body{padding:15px 17px}
+  .vgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .vhead{margin:0 0 11px;font-size:13.5px;font-weight:600;padding-bottom:7px;
+    border-bottom:2px solid var(--border)}
+  .vhead.L{border-bottom-color:var(--ok);color:#8fdca3}
+  .vhead.R{border-bottom-color:var(--violet);color:#c8a9fb}
+  .vhead .av{font-family:var(--mono);font-size:11.5px;color:var(--muted);font-weight:400}
+  .kv{background:var(--panel-2);border:1px solid var(--border);border-radius:9px;
+    padding:10px 12px;margin-bottom:9px}
+  .kv .k{color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+  .kv .v{margin-top:4px;font-size:14px;word-break:break-word}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+  .chip{background:#21304a;color:#bcd7ff;border:1px solid #2f4468;border-radius:6px;
+    padding:2px 9px;font-size:13px}
+  .chip.ex{background:#3a2226;color:#ffc0c4;border-color:#5c3036}
+  code,pre{font-family:var(--mono);font-size:12.5px}
+  pre{background:#0b0d13;border:1px solid var(--border);border-radius:9px;padding:12px;
+    overflow:auto;max-height:300px;margin:8px 0 0}
+  .step{border:1px solid var(--border);border-radius:10px;margin-bottom:11px}
+  .step:last-child{margin-bottom:0}
+  .step-head{padding:9px 13px;background:var(--panel-2);border-bottom:1px solid var(--border);
+    font-size:13px}
+  .tag{font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;
+    border-radius:5px;background:#23304a;color:#9dc4ff;margin-right:8px}
+  .tag.retry{background:#3d3016;color:#f0c674}
+  .step-body{padding:11px 13px}
+  .reason{color:var(--muted);font-size:12.5px;margin:0 0 9px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+  tbody tr:last-child td{border-bottom:none}
+  .score{font-family:var(--mono);color:var(--accent)}
+  .pub{font-weight:600}
+  .snippet{color:var(--muted);font-size:12px}
+  details{margin-top:9px}
+  summary{cursor:pointer;color:var(--muted);font-size:13px}
+  .answer{background:var(--panel-2);border:1px solid var(--border);border-left:3px solid var(--ok);
+    border-radius:9px;padding:13px;white-space:pre-wrap;font-size:14px;max-height:420px;overflow:auto}
+  .answer.svc{border-left-color:var(--violet)}
+  .banner{padding:10px 13px;border-radius:8px;font-size:13px;margin-bottom:12px;
+    border:1px solid var(--warn);background:#2b230f;color:#f0c674}
+  .banner.err{border-color:var(--danger);background:#2c1315;color:#ffb4b0;white-space:pre-wrap}
+  .banner b{display:block;margin-bottom:4px}
+  .empty{color:var(--muted);font-size:13px}
+  .hidden{display:none}
+  .diffgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .diffbox{border:1px solid var(--border);border-radius:9px;padding:11px 13px;background:var(--panel-2)}
+  .diffbox h3{margin:0 0 7px;font-size:13px}
+  .diffbox.L{border-left:3px solid var(--ok)}
+  .diffbox.R{border-left:3px solid var(--violet)}
+  .difflist{margin:0;padding-left:16px;font-size:13px}
+  .qlist{margin:4px 0 0;padding-left:16px;font-size:13px}
+  .qlist li{margin-bottom:3px}
+  .pubtag{display:inline-block;background:var(--panel);border:1px solid var(--border);
+    border-radius:5px;padding:1px 7px;margin:2px 3px 0 0;font-size:12.5px}
+  .pubtag.leak{background:#3a2226;border-color:#7a2b28;color:#ffb4b0;font-weight:600}
+  @media (max-width:860px){
+    .vgrid,.diffgrid{grid-template-columns:1fr}
+    .modebar{grid-template-columns:1fr}
+    .modebar .vs{display:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Agentic RAG Debug Console</h1>
+  <span class="pill" id="backend">Backend <b>checking…</b></span>
+  <div class="status" id="status"></div>
+</header>
+
+<main>
+  <div id="config">
+    <div class="cfg-head" id="cfgToggle">
+      <h2>Configuration</h2>
+      <span class="pill" id="cfgSummary">not configured</span>
+      <span class="chev" id="cfgChev">▼</span>
+    </div>
+    <div class="cfg-body" id="cfgBody">
+      <div class="tabs">
+        <button data-tab="conn" class="active">Connection</button>
+        <button data-tab="auth">Auth</button>
+        <button data-tab="retrieval">Retrieval</button>
+        <button data-tab="model">Planner &amp; Answer</button>
+        <button data-tab="preview">Preview API</button>
+      </div>
+
+      <div class="tabpane active" id="tab-conn">
+        <div class="cols">
+          <div class="field"><label>Search endpoint</label>
+            <input id="searchEndpoint" placeholder="https://your-service.search.windows.net"></div>
+          <div class="field"><label>Knowledge base (GA)</label>
+            <input id="knowledgeBase" placeholder="ga-agentic-rag-kb"></div>
+          <div class="field"><label>Knowledge source</label>
+            <input id="knowledgeSource" placeholder="ga-agentic-rag-source"></div>
+        </div>
+        <div class="field">
+          <label><input type="checkbox" id="mockSearch" style="width:auto;margin-right:6px">
+            Mock mode (serve from data/docs; GA mode only)</label>
+        </div>
+        <div class="actions">
+          <button class="ghost" id="testSearch">Test retrieval</button>
+          <button class="ghost" id="testIntrospect">Read index schema</button>
+        </div>
+        <div class="testres" id="connRes"></div>
+      </div>
+
+      <div class="tabpane" id="tab-auth">
+        <div class="cols">
+          <div class="field"><label>Auth mode</label>
+            <select id="authMode">
+              <option value="managedIdentity">Managed identity (recommended)</option>
+              <option value="apiKey">API key</option>
+            </select>
+          </div>
+          <div class="field" id="searchKeyField"><label>Search query key</label>
+            <input id="searchApiKey" type="password" autocomplete="off" placeholder="query key, not admin key"></div>
+          <div class="field" id="aoaiKeyField"><label>Azure OpenAI key</label>
+            <input id="aoaiApiKey" type="password" autocomplete="off"></div>
+        </div>
+        <p class="hint" id="authHint"></p>
+        <p class="hint">
+          Retrieval needs <b>Search Index Data Reader</b>. Reading the index schema needs
+          <b>Search Service Contributor</b>, which also grants access to admin keys — it is
+          optional and only powers the filterable-field dropdown.
+        </p>
+        <p class="hint">Keys live in this browser tab only (sessionStorage) and never reach the server's disk or logs.</p>
+      </div>
+
+      <div class="tabpane" id="tab-retrieval">
+        <div class="cols">
+          <div class="field"><label>Filter field</label>
+            <select id="filterFieldSelect" class="hidden"></select>
+            <input id="filterField" placeholder="publisher">
+            <div class="hint" id="filterHint">Run “Read index schema” to pick from filterable fields.</div>
+          </div>
+          <div class="field"><label>Min results before re-search</label>
+            <input id="minResults" type="number" min="0" max="50" value="3"></div>
+          <div class="field"><label>Max runtime (seconds)</label>
+            <input id="maxRuntimeSeconds" type="number" min="1" max="300" value="30"></div>
+          <div class="field"><label>Max output tokens</label>
+            <input id="maxOutputTokens" type="number" min="5001" max="200000" value="6000">
+            <div class="hint">The service requires more than 5000.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabpane" id="tab-model">
+        <div class="cols">
+          <div class="field"><label>Planner mode (application)</label>
+            <select id="plannerMode">
+              <option value="auto">auto (LLM, falls back to rules)</option>
+              <option value="llm">llm</option>
+              <option value="rule">rule</option>
+            </select>
+          </div>
+          <div class="field"><label>Azure OpenAI endpoint</label>
+            <input id="aoaiEndpoint" placeholder="https://your-resource.openai.azure.com"></div>
+          <div class="field"><label>Planner deployment</label>
+            <input id="plannerDeployment" placeholder="optional, smaller model"></div>
+          <div class="field"><label>Answer deployment</label>
+            <input id="answerDeployment"></div>
+          <div class="field"><label>api-version</label>
+            <input id="aoaiApiVersion" value="2024-10-21"></div>
+        </div>
+        <div class="actions"><button class="ghost" id="testOpenai">Test Azure OpenAI</button></div>
+        <div class="testres" id="modelRes"></div>
+      </div>
+
+      <div class="tabpane" id="tab-preview">
+        <p class="hint" style="margin-top:0">
+          The preview modes need a <b>separate knowledge base</b> created with a
+          <code>models</code> block via <code>2026-05-01-preview</code>, and the
+          <b>search service's</b> managed identity must hold <b>Cognitive Services User</b>
+          on the model resource — the service calls the model itself.
+        </p>
+        <div class="cols">
+          <div class="field"><label>Preview knowledge base</label>
+            <input id="previewKnowledgeBase" placeholder="ga-agentic-rag-kb-preview"></div>
+          <div class="field"><label>Output mode (preview-only)</label>
+            <select id="previewOutputMode">
+              <option value="answerSynthesis">answerSynthesis (service writes the answer)</option>
+              <option value="extractiveData">extractiveData (documents only)</option>
+            </select>
+          </div>
+          <div class="field"><label>Reasoning effort</label>
+            <select id="previewReasoningEffort">
+              <option value="medium">medium</option>
+              <option value="low">low</option>
+            </select>
+            <div class="hint">'minimal' is rejected by the service with messages input.</div>
+          </div>
+        </div>
+        <p class="hint">
+          <b>Preview API Only</b> runs the service defaults: the question is sent as-is and no
+          application filter is injected. That is deliberate — it shows what Azure AI Search
+          does on its own.
+        </p>
+
+        <h4 style="margin:18px 0 6px;font-size:13px">Knowledge base instructions (prompt tuning)</h4>
+        <p class="hint" style="margin-top:0">
+          <code>retrievalInstructions</code> steers the service's query planner;
+          <code>answerInstructions</code> steers answer synthesis. These are
+          <b>knowledge base properties, not request parameters</b> — applying them edits the
+          shared knowledge base and affects every caller until cleared. Needs
+          <b>Search Service Contributor</b>.
+        </p>
+        <div class="field"><label>Retrieval instructions (query planning)</label>
+          <textarea id="retrievalInstructions" rows="4"
+            placeholder="e.g. The corpus only contains articles about Contoso, Fabrikam, Northwind, AdventureWorks and WideWorldImporters. Never generate queries about companies outside this list."></textarea>
+        </div>
+        <div class="field"><label>Answer instructions (answer synthesis)</label>
+          <textarea id="answerInstructions" rows="3"
+            placeholder="e.g. If the user asked to exclude a publisher, never cite or mention documents from it."></textarea>
+        </div>
+        <div class="actions">
+          <button class="ghost" id="loadInstr">Load from knowledge base</button>
+          <button class="ghost" id="applyInstr">Apply to knowledge base</button>
+          <button class="ghost" id="clearInstr">Clear both</button>
+        </div>
+        <div class="actions" style="margin-top:6px">
+          <span class="hint" style="margin:0 4px 0 0">Presets:</span>
+          <button class="ghost" data-preset="scoping">Corpus scoping</button>
+          <button class="ghost" data-preset="deterministic">Deterministic recipe</button>
+        </div>
+        <div class="testres" id="instrRes"></div>
+        <p class="hint">
+          <b>Measured — prompts can reduce run-to-run variance.</b> Same question, 4 runs each:
+        </p>
+        <table style="margin-top:6px">
+          <thead><tr><th>Instructions</th><th>Result counts</th><th>Distinct doc sets</th><th>Excluded content</th></tr></thead>
+          <tbody>
+            <tr><td>none</td><td>14, 10, 16, 14</td><td>4 of 4</td><td>2, 3, 4, 3</td></tr>
+            <tr><td>corpus scoping</td><td>16, 16, 16, 16</td><td>2 of 4</td><td>4, 0, 0, 0</td></tr>
+            <tr><td>deterministic recipe</td><td>16, 16, 16, 16</td><td><b>1 of 4</b></td><td><b>0, 0, 0, 0</b></td></tr>
+          </tbody>
+        </table>
+        <p class="hint">
+          Constraining the output space — naming the corpus, fixing the query count, and
+          dictating the query format — made all four runs return the same documents. The
+          planner still worded one run differently, so this is <b>much more stable, not
+          guaranteed stable</b>: the model cannot be pinned to <code>temperature 0</code>
+          (GPT-5 and later reject it). Re-run a few times before trusting any single result.
+        </p>
+      </div>
+
+      <div class="actions" style="margin-top:14px">
+        <button class="ghost" id="exportCfg">Export config</button>
+        <button class="ghost" id="importCfg">Import config</button>
+        <button class="ghost" id="clearKeys">Clear keys</button>
+        <input type="file" id="cfgFile" accept="application/json" class="hidden">
+      </div>
+    </div>
+  </div>
+
+  <div class="ask">
+    <input type="text" id="q" placeholder="e.g. Contoso以外のAI情報を集めて" autocomplete="off">
+    <button class="primary" id="run">Compare</button>
+  </div>
+  <div class="samples">
+    {% for s in samples %}<button class="ghost sample" data-q="{{ s }}">{{ s }}</button>{% endfor %}
+  </div>
+
+  <div class="modebar">
+    <div>
+      <label>Left</label>
+      <select id="leftMode">
+        {% for m in modes %}<option value="{{ m.id }}">{{ m.label }}</option>{% endfor %}
+      </select>
+      <div class="modedesc" id="leftDesc"></div>
+    </div>
+    <div class="vs">vs</div>
+    <div>
+      <label>Right</label>
+      <select id="rightMode">
+        {% for m in modes %}<option value="{{ m.id }}">{{ m.label }}</option>{% endfor %}
+      </select>
+      <div class="modedesc" id="rightDesc"></div>
+    </div>
+  </div>
+
+  <div id="error" class="banner err hidden"></div>
+
+  <div id="result" class="hidden">
+    <section class="stage">
+      <div class="stage-head"><h2>Query planning</h2><span class="note" id="planNote"></span></div>
+      <div class="stage-body">
+        <div class="vgrid">
+          <div><h3 class="vhead L" id="hPlanL"></h3><div id="planL"></div></div>
+          <div><h3 class="vhead R" id="hPlanR"></h3><div id="planR"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stage">
+      <div class="stage-head"><h2>Retrieval rounds</h2><span class="note" id="roundNote"></span></div>
+      <div class="stage-body">
+        <div class="vgrid">
+          <div><h3 class="vhead L" id="hRoundL"></h3><div id="roundL"></div></div>
+          <div><h3 class="vhead R" id="hRoundR"></h3><div id="roundR"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stage">
+      <div class="stage-head"><h2>Results</h2><span class="note" id="refNote"></span></div>
+      <div class="stage-body">
+        <div class="vgrid">
+          <div><h3 class="vhead L" id="hRefL"></h3><div id="refL"></div></div>
+          <div><h3 class="vhead R" id="hRefR"></h3><div id="refR"></div></div>
+        </div>
+        <div class="diffgrid" style="margin-top:14px">
+          <div class="diffbox L"><h3 id="onlyLTitle">Only on the left</h3>
+            <ul class="difflist" id="onlyL"></ul></div>
+          <div class="diffbox R"><h3 id="onlyRTitle">Only on the right</h3>
+            <ul class="difflist" id="onlyR"></ul></div>
+        </div>
+        <details><summary>Shared documents</summary><ul class="difflist" id="shared"></ul></details>
+      </div>
+    </section>
+
+    <section class="stage">
+      <div class="stage-head"><h2>Model cost</h2>
+        <span class="note">Tokens spent inside Search and by the application</span></div>
+      <div class="stage-body">
+        <div class="vgrid">
+          <div><h3 class="vhead L" id="hCostL"></h3><div class="grid" id="costL"></div></div>
+          <div><h3 class="vhead R" id="hCostR"></h3><div class="grid" id="costR"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stage">
+      <div class="stage-head"><h2>Answers</h2><span class="note" id="ansNote"></span></div>
+      <div class="stage-body">
+        <div class="vgrid">
+          <div><h3 class="vhead L" id="hAnsL"></h3><div class="answer" id="ansL"></div>
+            <div id="ctxL"></div></div>
+          <div><h3 class="vhead R" id="hAnsR"></h3><div class="answer" id="ansR"></div>
+            <div id="ctxR"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="actions" style="margin-top:14px">
+      <button class="ghost" id="exportTrace">Export comparison JSON</button>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const PLAIN = ["searchEndpoint","knowledgeBase","knowledgeSource","authMode","filterField",
+  "minResults","maxRuntimeSeconds","maxOutputTokens","plannerMode","aoaiEndpoint",
+  "plannerDeployment","answerDeployment","aoaiApiVersion",
+  "previewKnowledgeBase","previewOutputMode","previewReasoningEffort"];
+const SECRET = ["searchApiKey","aoaiApiKey"];
+const LS_KEY = "agenticRagConfig";
+const LS_MODES = "agenticRagModes";
+let MODES = {};
+let lastTrace = null;
+
+function readConfig() {
+  const cfg = {};
+  PLAIN.forEach(k => cfg[k] = $(k).value.trim());
+  SECRET.forEach(k => cfg[k] = $(k).value);
+  cfg.mockSearch = $("mockSearch").checked;
+  ["minResults","maxRuntimeSeconds","maxOutputTokens"].forEach(k => cfg[k] = Number(cfg[k]));
+  return cfg;
+}
+function persist() {
+  const cfg = readConfig();
+  const plain = {}; PLAIN.forEach(k => plain[k] = cfg[k]); plain.mockSearch = cfg.mockSearch;
+  localStorage.setItem(LS_KEY, JSON.stringify(plain));
+  localStorage.setItem(LS_MODES, JSON.stringify({left:$("leftMode").value, right:$("rightMode").value}));
+  SECRET.forEach(k => cfg[k] ? sessionStorage.setItem(k, cfg[k]) : sessionStorage.removeItem(k));
+  refreshStatus();
+}
+function applyConfig(src) {
+  PLAIN.forEach(k => { if (src[k] !== undefined && src[k] !== null) $(k).value = src[k]; });
+  if (src.mockSearch !== undefined) $("mockSearch").checked = !!src.mockSearch;
+  onAuthModeChange();
+}
+function refreshStatus() {
+  const c = readConfig();
+  $("status").innerHTML = [
+    `<span class="pill">Auth <b>${esc(c.authMode === "apiKey" ? "API key" : "Managed identity")}</b></span>`,
+    c.mockSearch ? '<span class="pill">Search <b>mock</b></span>' : "",
+    `<span class="pill ${c.knowledgeBase ? "ok":"bad"}">KB <b>${esc(c.knowledgeBase || "unset")}</b></span>`,
+    `<span class="pill ${c.previewKnowledgeBase ? "ok":""}">Preview KB <b>${esc(c.previewKnowledgeBase || "unset")}</b></span>`,
+    `<span class="pill">Planner <b>${esc(c.plannerMode)}</b></span>`,
+    `<span class="pill ${c.aoaiEndpoint ? "ok":""}">AOAI <b>${c.aoaiEndpoint ? "set":"unset"}</b></span>`,
+  ].join("");
+  $("cfgSummary").textContent = c.mockSearch ? "mock mode"
+    : (c.searchEndpoint ? new URL(c.searchEndpoint).hostname : "not configured");
+}
+function onAuthModeChange() {
+  const mi = $("authMode").value === "managedIdentity";
+  $("searchKeyField").classList.toggle("hidden", mi);
+  $("aoaiKeyField").classList.toggle("hidden", mi);
+  $("authHint").textContent = mi
+    ? "No keys needed. The container's managed identity (or your az login locally) is used."
+    : "Keys are kept in this tab only and cleared when it closes.";
+}
+function updateModeDesc() {
+  ["left","right"].forEach(side => {
+    const m = MODES[$(side + "Mode").value];
+    $(side + "Desc").textContent = m ? m.summary : "";
+  });
+}
+function showTest(el, ok, msg, hint) {
+  el.className = `testres show ${ok ? "ok" : "bad"}`;
+  el.innerHTML = `<b>${ok ? "OK" : "Failed"}</b> — ${esc(msg)}` + (hint ? `<div class="hint">${esc(hint)}</div>` : "");
+}
+async function api(path, body, timeoutMs = 300000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(path, {method:"POST",headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(body), signal: ctrl.signal});
+  } catch (e) {
+    // fetch() rejects with a bare TypeError when the request never reached a
+    // server, which tells the user nothing. Translate it into something actionable.
+    const err = new Error(
+      e.name === "AbortError"
+        ? `The request timed out after ${Math.round(timeoutMs/1000)}s.`
+        : "Could not reach the server.");
+    err.data = { hint: e.name === "AbortError"
+      ? "Service-side planning can be slow. Try 'low' reasoning effort, or a mode that plans in the application."
+      : `No response from ${location.origin}. The server may be stopped or restarting — ` +
+        `if this page was loaded from a local server that has since been shut down, reload the deployed URL.` };
+    throw err;
+  } finally { clearTimeout(timer); }
+
+  let data;
+  try { data = await res.json(); }
+  catch { const e = new Error(`Server returned a non-JSON response (HTTP ${res.status}).`); throw e; }
+  if (!res.ok) { const e = new Error(data.error || `HTTP ${res.status}`); e.data = data; throw e; }
+  return data;
+}
+async function checkBackend() {
+  // Surface a dead backend on load instead of on the first query.
+  try {
+    const res = await fetch("/api/health", {cache:"no-store"});
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    $("backend").className = "pill ok";
+    $("backend").innerHTML = "Backend <b>up</b>";
+    return true;
+  } catch {
+    $("backend").className = "pill bad";
+    $("backend").innerHTML = "Backend <b>unreachable</b>";
+    showError(Object.assign(new Error("Could not reach the server."), {
+      data: { hint: `No response from ${location.origin}/api/health. ` +
+        `If this page came from a local server that is no longer running, open the deployed URL instead.` }}));
+    return false;
+  }
+}
+function showError(err) {
+  const d = err.data || {};
+  if (d.trace) console.error(d.trace);
+  $("error").innerHTML = `<b>${esc(err.message)}</b>` +
+    (d.hint ? esc(d.hint) : "") + (d.detail ? `<pre>${esc(d.detail.slice(0,1200))}</pre>` : "");
+  $("error").className = "banner err";
+}
+
+/* ---------- rendering (symmetric for both sides) ---------- */
+function kv(k,v){return `<div class="kv"><div class="k">${esc(k)}</div><div class="v">${v}</div></div>`}
+function qlist(items){
+  if(!items||!items.length) return '<span class="empty">none</span>';
+  return `<ul class="qlist">${items.map(q=>`<li><code>${esc(q)}</code></li>`).join("")}</ul>`;
+}
+function chips(items,cls){
+  if(!items||!items.length) return '<span class="empty">—</span>';
+  return `<div class="chips">${items.map(i=>`<span class="chip ${cls||''}">${esc(i)}</span>`).join("")}</div>`;
+}
+function pubTags(counts, leaked){
+  const entries = Object.entries(counts||{});
+  if(!entries.length) return '<span class="empty">none</span>';
+  const leak = new Set(leaked||[]);
+  return entries.map(([n,c]) =>
+    `<span class="pubtag ${leak.has(n)?"leak":""}">${esc(n)} ×${esc(c)}</span>`).join("");
+}
+function refLi(items){
+  return items && items.length
+    ? items.map(i=>`<li><code>${esc(i.docKey)}</code> — ${esc(i.publisher)} · ${esc(i.title)}</li>`).join("")
+    : '<li class="empty">none</li>';
+}
+function head(side, trace){
+  return `${esc(trace.mode.label)} <span class="av">${esc(trace.apiVersion)}</span>`;
+}
+function renderPlanning(el, trace){
+  const p = trace.planning;
+  const rows = [
+    kv("Planned by", `<b>${esc(p.by)}</b> — ${esc(p.planner)}`),
+    kv("Queries issued", qlist(p.queries)),
+    kv("OData filter", p.filter ? `<code>${esc(p.filter)}</code>`
+      : '<span class="empty">none</span>'),
+  ];
+  if (p.exposesRationale) {
+    rows.push(kv("Topic", esc(p.topic) || '<span class="empty">—</span>'));
+    rows.push(kv("Exclusions detected", chips(p.exclusions, "ex")));
+  } else {
+    rows.push(kv("Decomposition rationale",
+      '<span class="empty">not exposed — the service returns its queries but no structured topic or exclusions</span>'));
+  }
+  if (p.reasoningEffort) rows.push(kv("Reasoning effort", esc(p.reasoningEffort)));
+  if (p.outputMode) rows.push(kv("Output mode", esc(p.outputMode)));
+  if (p.instructions) {
+    const i = p.instructions;
+    if (!i.available) {
+      rows.push(kv("Knowledge base instructions",
+        '<span class="empty">could not be read — needs Search Service Contributor</span>'));
+    } else if (!i.retrievalInstructions && !i.answerInstructions) {
+      rows.push(kv("Knowledge base instructions", '<span class="empty">none set</span>'));
+    } else {
+      rows.push(kv("Retrieval instructions (active)", i.retrievalInstructions
+        ? `<code>${esc(i.retrievalInstructions)}</code>` : '<span class="empty">none</span>'));
+      rows.push(kv("Answer instructions (active)", i.answerInstructions
+        ? `<code>${esc(i.answerInstructions)}</code>` : '<span class="empty">none</span>'));
+    }
+  }
+  if (p.notice) {
+    rows.push(`<div class="banner" style="margin:0 0 9px"><b>The service overrode the supplied intents</b>${esc(p.notice)}</div>`);
+    rows.push(kv("Queries the service actually ran", qlist(p.executedQueries)));
+  }
+  el.innerHTML = rows.join("");
+}
+function renderRounds(el, trace){
+  const rounds = trace.planning.rounds || [];
+  el.innerHTML = rounds.map((r,i) => {
+    const rows = (r.searches||[]).map(s => `<tr>
+      <td><code>${esc(s.search)}</code></td>
+      <td><code>${esc(s.filter)||"—"}</code></td>
+      <td>${s.count === null || s.count === undefined ? "—" : esc(s.count)}</td>
+      <td>${s.elapsedMs ? esc(s.elapsedMs)+" ms" : "—"}</td>
+      <td>${s.warning?`<span class="chip ex" title="${esc(s.warning)}">warning</span>`:""}</td></tr>`).join("");
+    return `<div class="step"><div class="step-head">
+      <span class="tag ${i>0?"retry":""}">${esc(r.label)}</span>
+      ${r.referenceCount===null||r.referenceCount===undefined?"":`<b>${esc(r.referenceCount)}</b> reference(s)`}</div>
+      <div class="step-body"><p class="reason">${esc(r.reason)}</p>
+      ${rows?`<table><thead><tr><th>Query</th><th>Filter</th><th>Hits</th><th>Elapsed</th><th></th></tr></thead>
+        <tbody>${rows}</tbody></table>`:'<p class="empty">No searches in this round.</p>'}
+      ${r.payload?`<details><summary>Request body</summary><pre>${esc(JSON.stringify(r.payload,null,2))}</pre></details>`:""}
+      </div></div>`;
+  }).join("") || '<p class="empty">No retrieval activity reported.</p>';
+
+  const all = rounds.flatMap(r => r.searches||[]);
+  if (all.length && all.every(s => !s.elapsedMs)) {
+    el.insertAdjacentHTML("beforeend",
+      '<p class="hint">This API reported <code>elapsedMs: 0</code> for every search, so per-search latency is not measurable here.</p>');
+  }
+}
+function renderRefs(el, trace, leaked){
+  const refs = trace.references || [];
+  const tags = `<div class="kv"><div class="k">Publishers</div><div class="v">${pubTags(trace.publishers, leaked)}</div></div>`;
+  if(!refs.length){ el.innerHTML = tags + '<p class="empty">No references returned.</p>'; return; }
+  el.innerHTML = tags + `<table><thead><tr><th>Key</th><th>Publisher</th><th>Title</th><th>Score</th></tr></thead>
+    <tbody>${refs.map(r=>{const d=r.sourceData||{};return `<tr>
+      <td><code>${esc(r.docKey)}</code></td><td class="pub">${esc(d.publisher)}</td>
+      <td>${esc(d.title)}<div class="snippet">${esc((d.content||"").slice(0,80))}…</div></td>
+      <td class="score">${esc(typeof r.rerankerScore === "number" ? r.rerankerScore.toFixed(2) : r.rerankerScore)}</td>
+      </tr>`}).join("")}</tbody></table>`;
+}
+function renderCost(el, trace){
+  const c = trace.cost || {};
+  const s = c.search || {}, a = c.application || {};
+  const rows = [];
+
+  rows.push(kv("Total tokens", c.totalTokens
+    ? `<b>${esc(c.totalTokens)}</b>` : '<span class="empty">no model calls</span>'));
+
+  if (s.subtotal) {
+    rows.push(kv("Inside Search — planning",
+      `${esc(s.planningInputTokens)} in / ${esc(s.planningOutputTokens)} out`));
+    rows.push(kv("Inside Search — reasoning", esc(s.reasoningTokens)));
+    rows.push(kv("Inside Search — synthesis", esc(s.synthesisTokens)));
+    rows.push(kv("Search subtotal", `<b>${esc(s.subtotal)}</b> (incl. reasoning)`));
+  } else {
+    rows.push(kv("Inside Search",
+      '<span class="empty">0 — no models run inside Search in this mode</span>'));
+  }
+
+  if (a.subtotal || a.callCount) {
+    rows.push(kv("In the application",
+      `${esc(a.promptTokens)} prompt / ${esc(a.completionTokens)} completion`
+      + (a.reasoningTokens ? ` · ${esc(a.reasoningTokens)} reasoning` : "")));
+    rows.push(kv("Application subtotal",
+      `<b>${esc(a.subtotal)}</b> over ${esc(a.callCount)} call(s), ${esc(a.elapsedMs)} ms`));
+  } else {
+    rows.push(kv("In the application",
+      '<span class="empty">0 — no application model calls</span>'));
+  }
+
+  el.innerHTML = rows.join("");
+
+  if (a.calls && a.calls.length) {
+    el.insertAdjacentHTML("beforeend",
+      `<details style="grid-column:1/-1"><summary>Application model calls</summary>
+        <table><thead><tr><th>Purpose</th><th>Deployment</th><th>Prompt</th>
+        <th>Completion</th><th>Elapsed</th></tr></thead><tbody>` +
+      a.calls.map(x => `<tr><td>${esc(x.purpose)}</td><td><code>${esc(x.deployment)}</code></td>
+        <td>${esc(x.promptTokens)}</td><td>${esc(x.completionTokens)}</td>
+        <td>${esc(x.elapsedMs)} ms</td></tr>`).join("") +
+      `</tbody></table></details>`);
+  }
+}
+function renderAnswer(elAns, elCtx, trace){
+  const a = trace.answer;
+  elAns.className = "answer" + (a.by === "service" ? " svc" : "");
+  elAns.textContent = a.text;
+  elCtx.innerHTML = a.context
+    ? `<details><summary>Grounding context sent to the model (${esc(a.contextChars)} chars)</summary><pre>${esc("system: "+a.systemPrompt+"\n\n"+a.context)}</pre></details>`
+    : '<p class="hint">The service composed this answer internally; the grounding context is not exposed.</p>';
+}
+
+function render(data){
+  lastTrace = data;
+  const L = data.left, R = data.right, d = data.diff;
+  const warns = (data.config && data.config.warnings) || [];
+  if (warns.length) {
+    $("error").innerHTML = `<b>Configuration notice</b>${esc(warns.join(" "))}`;
+    $("error").className = "banner";
+  } else $("error").className = "banner err hidden";
+
+  ["hPlanL","hRoundL","hRefL","hCostL","hAnsL"].forEach(id => $(id).innerHTML = head("L", L));
+  ["hPlanR","hRoundR","hRefR","hCostR","hAnsR"].forEach(id => $(id).innerHTML = head("R", R));
+
+  $("planNote").textContent =
+    `${L.planning.queries.length} vs ${R.planning.queries.length} quer${R.planning.queries.length===1?"y":"ies"}`;
+  renderPlanning($("planL"), L); renderPlanning($("planR"), R);
+
+  $("roundNote").textContent =
+    `${L.planning.rounds.length} vs ${R.planning.rounds.length} round(s)`;
+  renderRounds($("roundL"), L); renderRounds($("roundR"), R);
+
+  $("refNote").textContent = `${d.leftCount} vs ${d.rightCount} document(s)`;
+  renderRefs($("refL"), L, d.leakedLeft); renderRefs($("refR"), R, d.leakedRight);
+  $("onlyLTitle").textContent = `Only in ${L.mode.label}`;
+  $("onlyRTitle").textContent = `Only in ${R.mode.label}`;
+  $("onlyL").innerHTML = refLi(d.onlyLeft);
+  $("onlyR").innerHTML = refLi(d.onlyRight);
+  $("shared").innerHTML = refLi(d.shared);
+
+  renderCost($("costL"), L); renderCost($("costR"), R);
+
+  $("ansNote").textContent =
+    `${L.answer.by} vs ${R.answer.by}`;
+  renderAnswer($("ansL"), $("ctxL"), L);
+  renderAnswer($("ansR"), $("ctxR"), R);
+
+  $("result").className = "";
+}
+
+/* ---------- actions ---------- */
+async function run(){
+  const query = $("q").value.trim(); if(!query) return;
+  const btn = $("run"); btn.disabled = true; btn.textContent = "Running…";
+  $("error").className = "banner err hidden";
+  try {
+    render(await api("/api/compare", {
+      query, config: readConfig(),
+      leftMode: $("leftMode").value, rightMode: $("rightMode").value,
+    }));
+    $("backend").className = "pill ok";
+    $("backend").innerHTML = "Backend <b>up</b>";
+  } catch(err){
+    showError(err);
+    if (err.message.startsWith("Could not reach")) {
+      $("backend").className = "pill bad";
+      $("backend").innerHTML = "Backend <b>unreachable</b>";
+    }
+  }
+  finally { btn.disabled = false; btn.textContent = "Compare"; }
+}
+async function testConn(target, el){
+  el.className = "testres show"; el.textContent = "Testing…";
+  try {
+    const data = await api("/api/test-connection", {target, config: readConfig()});
+    if(target === "introspect"){
+      applyFilterFields(data.filterableFields || []);
+      showTest(el, true, `Index '${data.indexName}' — ${(data.filterableFields||[]).length} filterable field(s).`,
+        `Semantic configuration: ${data.semanticConfiguration || "none"}`);
+    } else showTest(el, data.ok !== false, data.message, data.hint);
+  } catch(err){ showTest(el, false, err.message, (err.data||{}).hint); }
+}
+function applyFilterFields(fields){
+  const sel = $("filterFieldSelect"), inp = $("filterField");
+  if(!fields.length){ sel.classList.add("hidden"); inp.classList.remove("hidden"); return; }
+  const current = inp.value;
+  sel.innerHTML = fields.map(f=>`<option value="${esc(f)}">${esc(f)}</option>`).join("");
+  if(fields.includes(current)) sel.value = current;
+  inp.value = sel.value;
+  sel.classList.remove("hidden"); inp.classList.add("hidden");
+  $("filterHint").textContent = "Only filterable fields are listed. Exclusion is unreliable on non-filterable fields.";
+  sel.onchange = () => { inp.value = sel.value; persist(); };
+}
+
+$("cfgToggle").onclick = () => {
+  const hidden = $("cfgBody").classList.toggle("hidden");
+  $("cfgChev").textContent = hidden ? "▶" : "▼";
+};
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.remove("active"));
+  document.querySelectorAll(".tabpane").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active"); $("tab-"+b.dataset.tab).classList.add("active");
+});
+$("authMode").onchange = () => { onAuthModeChange(); persist(); };
+[...PLAIN, ...SECRET, "mockSearch"].forEach(k => {
+  const el = $(k); if(el) el.addEventListener("change", persist);
+});
+["leftMode","rightMode"].forEach(k =>
+  $(k).addEventListener("change", () => { updateModeDesc(); persist(); }));
+$("run").onclick = run;
+$("q").addEventListener("keydown", e => { if(e.key === "Enter") run(); });
+document.querySelectorAll(".sample").forEach(b =>
+  b.onclick = () => { $("q").value = b.dataset.q; run(); });
+$("testSearch").onclick = () => testConn("search", $("connRes"));
+$("testIntrospect").onclick = () => testConn("introspect", $("connRes"));
+$("testOpenai").onclick = () => testConn("openai", $("modelRes"));
+
+const PUBLISHERS = "Contoso, Fabrikam, Northwind, AdventureWorks, WideWorldImporters";
+const PRESETS = {
+  // Keeps the planner inside the corpus, but leaves query count and wording free.
+  scoping: {
+    retrieval:
+      `The corpus contains only internal articles about these publishers: ${PUBLISHERS}. ` +
+      "Never generate queries about companies outside this list. If the user asks to " +
+      "exclude a publisher, do not retrieve any document from that publisher.",
+    answer: "If the user asked to exclude a publisher, never cite or mention documents from it.",
+  },
+  // Constrains the output space hard: fixed query format, fixed ordering, no
+  // improvisation. Measured as the most reproducible of the strategies tried.
+  deterministic: {
+    retrieval:
+      `The corpus contains only internal articles about these publishers: ${PUBLISHERS}. ` +
+      "Follow this procedure exactly and do not improvise. " +
+      "Step 1: determine which publishers from the list the user wants, excluding any the " +
+      "user named as unwanted. " +
+      "Step 2: generate exactly one query per remaining publisher, formatted verbatim as " +
+      "'<PublisherName> AI' with no extra words, no years, and no other terms. " +
+      "Step 3: issue those queries in the alphabetical order of the publisher names. " +
+      "Never generate any other query. Never ask a clarifying question. " +
+      "Never mention companies that are not in the list.",
+    answer: "If the user asked to exclude a publisher, never cite or mention documents from it.",
+  },
+};
+
+async function instructions(action, extra) {
+  const el = $("instrRes");
+  el.className = "testres show"; el.textContent = "Working…";
+  try {
+    const data = await api("/api/kb-instructions",
+      { action, config: readConfig(), ...(extra || {}) }, 60000);
+    if (action === "get") {
+      $("retrievalInstructions").value = data.retrievalInstructions || "";
+      $("answerInstructions").value = data.answerInstructions || "";
+      showTest(el, true, `Loaded from '${data.name}'.`,
+        `output mode: ${data.outputMode} · effort: ${data.reasoningEffort} · model: ${data.model}`);
+    } else {
+      const set = [
+        data.retrievalInstructions ? "retrieval" : null,
+        data.answerInstructions ? "answer" : null,
+      ].filter(Boolean);
+      showTest(el, true,
+        set.length ? `Applied to '${data.name}': ${set.join(" + ")} instructions.`
+                   : `Cleared both instructions on '${data.name}'.`,
+        "This edits the shared knowledge base. Behavior is non-deterministic — run the comparison a few times.");
+    }
+  } catch (err) { showTest(el, false, err.message, (err.data || {}).hint); }
+}
+$("loadInstr").onclick = () => instructions("get");
+$("applyInstr").onclick = () => instructions("set", {
+  retrievalInstructions: $("retrievalInstructions").value,
+  answerInstructions: $("answerInstructions").value,
+});
+$("clearInstr").onclick = () => {
+  $("retrievalInstructions").value = ""; $("answerInstructions").value = "";
+  instructions("set", { retrievalInstructions: "", answerInstructions: "" });
+};
+document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => {
+  const p = PRESETS[b.dataset.preset];
+  $("retrievalInstructions").value = p.retrieval;
+  $("answerInstructions").value = p.answer;
+  $("instrRes").className = "testres show ok";
+  $("instrRes").innerHTML =
+    `<b>Preset inserted</b> — select <i>Apply to knowledge base</i> to activate it.`;
+});
+$("clearKeys").onclick = () => {
+  SECRET.forEach(k => { sessionStorage.removeItem(k); $(k).value = ""; });
+  refreshStatus();
+};
+$("exportCfg").onclick = () => {
+  const cfg = readConfig(); SECRET.forEach(k => delete cfg[k]);
+  const blob = new Blob([JSON.stringify(cfg,null,2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "agentic-rag-config.json"; a.click();
+};
+$("importCfg").onclick = () => $("cfgFile").click();
+$("cfgFile").onchange = async e => {
+  const file = e.target.files[0]; if(!file) return;
+  try { applyConfig(JSON.parse(await file.text())); persist(); }
+  catch(err){ showError(new Error("Could not read config file: " + err.message)); }
+};
+$("exportTrace").onclick = () => {
+  if(!lastTrace) return;
+  const blob = new Blob([JSON.stringify(lastTrace,null,2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "agentic-rag-comparison.json"; a.click();
+};
+
+(async function init(){
+  try {
+    const boot = await (await fetch("/api/bootstrap")).json();
+    (boot.modes || []).forEach(m => MODES[m.id] = m);
+    applyConfig(boot.defaults || {});
+  } catch(e){ /* keep defaults */ }
+  const saved = localStorage.getItem(LS_KEY);
+  if(saved){ try { applyConfig(JSON.parse(saved)); } catch(e){} }
+  const savedModes = localStorage.getItem(LS_MODES);
+  if(savedModes){ try {
+    const m = JSON.parse(savedModes);
+    if(m.left) $("leftMode").value = m.left;
+    if(m.right) $("rightMode").value = m.right;
+  } catch(e){} } else { $("rightMode").value = "previewOnly"; }
+  SECRET.forEach(k => { const v = sessionStorage.getItem(k); if(v) $(k).value = v; });
+  onAuthModeChange(); updateModeDesc(); refreshStatus();
+  checkBackend();
+})();
+</script>
+</body>
+</html>

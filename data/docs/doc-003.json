@@ -1,0 +1,10 @@
+{
+  "id": "doc-003",
+  "title": "Contoso、AI利用ガイドラインを全社改定",
+  "content": "Contosoは社内のAI利用ガイドラインを改定し、生成AIへの入力が禁止されるデータ区分を明確化しました。顧客の個人情報と未公開の財務情報は原則として入力禁止とし、例外申請の承認フローを新設しています。併せて、AI生成物のレビュー記録を12か月間保管することを義務付けました。",
+  "publisher": "Contoso",
+  "category": "ai-governance",
+  "language": "ja",
+  "published_date": "2026-05-20T02:15:00Z",
+  "url": "https://example.invalid/articles/doc-003"
+}

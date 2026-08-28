@@ -1,0 +1,10 @@
+{
+  "id": "doc-004",
+  "title": "Contoso expands its GPU capacity in the Japan East region",
+  "content": "Contoso announced additional GPU capacity for its Japan East footprint, targeting inference workloads that require in-country data residency. The company reported that queue times for batch inference jobs dropped by roughly 40 percent after the expansion.",
+  "publisher": "Contoso",
+  "category": "ai-infrastructure",
+  "language": "en",
+  "published_date": "2026-04-08T22:45:00Z",
+  "url": "https://example.invalid/articles/doc-004"
+}

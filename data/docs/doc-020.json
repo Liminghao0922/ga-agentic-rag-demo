@@ -1,0 +1,10 @@
+{
+  "id": "doc-020",
+  "title": "WideWorldImporters standardizes citation formats across assistants",
+  "content": "WideWorldImporters standardized how its assistants render citations. Every generated statement must link to a document identifier that a reviewer can open, and answers without a resolvable citation are withheld rather than shown without a source.",
+  "publisher": "WideWorldImporters",
+  "category": "ai-governance",
+  "language": "en",
+  "published_date": "2026-05-27T12:40:00Z",
+  "url": "https://example.invalid/articles/doc-020"
+}

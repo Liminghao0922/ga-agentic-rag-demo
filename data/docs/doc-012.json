@@ -1,0 +1,10 @@
+{
+  "id": "doc-012",
+  "title": "Northwind hardens access control for its internal AI assistant",
+  "content": "Northwind added per-document access checks to its internal assistant after an audit found that retrieval could surface titles from restricted folders. Permissions are now evaluated at query time rather than at indexing time.",
+  "publisher": "Northwind",
+  "category": "ai-security",
+  "language": "en",
+  "published_date": "2026-05-15T16:25:00Z",
+  "url": "https://example.invalid/articles/doc-012"
+}

@@ -1,0 +1,10 @@
+{
+  "id": "doc-006",
+  "title": "Fabrikam Research compares hybrid and vector-only retrieval",
+  "content": "Fabrikam Research benchmarked hybrid retrieval against vector-only retrieval on an enterprise document set. Hybrid retrieval combined with a semantic reranker produced the highest top-5 accuracy, while vector-only retrieval performed worst on queries containing product codes and other exact-match tokens.",
+  "publisher": "Fabrikam",
+  "category": "generative-ai",
+  "language": "en",
+  "published_date": "2026-07-29T10:20:00Z",
+  "url": "https://example.invalid/articles/doc-006"
+}

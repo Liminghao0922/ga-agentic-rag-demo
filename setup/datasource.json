@@ -1,0 +1,11 @@
+{
+  "name": "ga-agentic-rag-datasource",
+  "description": "Blob container holding the sample JSON documents.",
+  "type": "azureblob",
+  "credentials": {
+    "connectionString": "REPLACE_WITH_STORAGE_CONNECTION_STRING"
+  },
+  "container": {
+    "name": "ga-agentic-rag-data"
+  }
+}

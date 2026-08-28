@@ -1,0 +1,10 @@
+{
+  "id": "doc-007",
+  "title": "Fabrikam、AIガバナンス委員会を設置",
+  "content": "Fabrikamは、AIシステムの導入判断を審査するガバナンス委員会を設置しました。委員会は用途ごとにリスク区分を定め、高リスク用途については人による最終確認を必須としています。プレビュー段階の機能を本番業務に利用する場合は、代替手段の確保を条件に個別承認する運用です。",
+  "publisher": "Fabrikam",
+  "category": "ai-governance",
+  "language": "ja",
+  "published_date": "2026-06-18T04:40:00Z",
+  "url": "https://example.invalid/articles/doc-007"
+}

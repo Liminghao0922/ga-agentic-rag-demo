@@ -1,0 +1,10 @@
+{
+  "id": "doc-019",
+  "title": "WideWorldImporters、検索ログを用いた品質改善サイクルを構築",
+  "content": "WideWorldImportersは、検索ログを用いた品質改善サイクルを構築しました。回答が得られなかった質問を週次で分類し、原因を「文書が存在しない」「検索で見つからない」「回答生成の失敗」に切り分けています。分析の結果、失敗の多くは文書の不足ではなく検索段階の取りこぼしに起因していました。",
+  "publisher": "WideWorldImporters",
+  "category": "generative-ai",
+  "language": "ja",
+  "published_date": "2026-06-30T23:05:00Z",
+  "url": "https://example.invalid/articles/doc-019"
+}

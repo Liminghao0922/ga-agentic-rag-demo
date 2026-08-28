@@ -1,0 +1,10 @@
+{
+  "id": "doc-010",
+  "title": "Northwind Analytics reports on document chunking strategies",
+  "content": "Northwind Analytics compared fixed-size and structure-aware chunking across contracts and manuals. Structure-aware chunking that respects headings improved citation precision, because returned passages stayed inside a single clause instead of spanning two unrelated sections.",
+  "publisher": "Northwind",
+  "category": "generative-ai",
+  "language": "en",
+  "published_date": "2026-07-03T11:10:00Z",
+  "url": "https://example.invalid/articles/doc-010"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "ga-agentic-rag-indexer",
+  "description": "Indexes one JSON blob per document.",
+  "dataSourceName": "ga-agentic-rag-datasource",
+  "targetIndexName": "ga-agentic-rag-index",
+  "parameters": {
+    "batchSize": 20,
+    "maxFailedItems": 0,
+    "maxFailedItemsPerBatch": 0,
+    "configuration": {
+      "parsingMode": "json",
+      "indexedFileNameExtensions": ".json"
+    }
+  },
+  "fieldMappings": [],
+  "outputFieldMappings": []
+}

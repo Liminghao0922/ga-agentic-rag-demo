@@ -1,0 +1,10 @@
+{
+  "id": "doc-018",
+  "title": "WideWorldImporters reviews its AI incident response plan",
+  "content": "WideWorldImporters updated its incident response plan to cover AI-specific failures, including prompt injection through indexed documents. Indexed content is now treated as untrusted input, and the assistant is not permitted to act on instructions found inside retrieved passages.",
+  "publisher": "WideWorldImporters",
+  "category": "ai-security",
+  "language": "en",
+  "published_date": "2026-07-09T14:55:00Z",
+  "url": "https://example.invalid/articles/doc-018"
+}

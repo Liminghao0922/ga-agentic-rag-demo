@@ -1,0 +1,23 @@
+{
+  "name": "ga-agentic-rag-kb-preview",
+  "description": "Preview knowledge base for side-by-side comparison. Unlike the GA knowledge base, this one attaches an LLM so Azure AI Search performs query planning and answer synthesis itself.",
+  "knowledgeSources": [
+    {
+      "name": "ga-agentic-rag-source"
+    }
+  ],
+  "models": [
+    {
+      "kind": "azureOpenAI",
+      "azureOpenAIParameters": {
+        "resourceUri": "REPLACED_AT_PROVISION_TIME",
+        "deploymentId": "REPLACED_AT_PROVISION_TIME",
+        "modelName": "REPLACED_AT_PROVISION_TIME"
+      }
+    }
+  ],
+  "retrievalReasoningEffort": {
+    "kind": "medium"
+  },
+  "outputMode": "answerSynthesis"
+}

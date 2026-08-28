@@ -1,0 +1,10 @@
+{
+  "id": "doc-017",
+  "title": "WideWorldImporters、多言語検索の対応範囲を拡大",
+  "content": "WideWorldImportersは、社内検索の多言語対応を拡大し、日本語と英語の文書を横断して検索できるようにしました。同一内容の文書が言語ごとに重複して表示される課題に対しては、統合処理で重複を排除する方式を採用しています。利用者からは、翻訳版よりも原文を優先して表示してほしいという要望が寄せられています。",
+  "publisher": "WideWorldImporters",
+  "category": "ai-industry",
+  "language": "ja",
+  "published_date": "2026-08-22T06:10:00Z",
+  "url": "https://example.invalid/articles/doc-017"
+}

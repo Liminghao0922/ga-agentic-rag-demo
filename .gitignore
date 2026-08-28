@@ -1,0 +1,53 @@
+# ---------------------------------------------------------------- secrets
+# Never commit anything carrying credentials or tenant-specific endpoints.
+.env
+.env.*
+!.env.example
+*.local.json
+run-local.settings.json
+setup/datasource.local.json
+*.pfx
+*.key
+*.pem
+*.publishsettings
+secrets.json
+
+# Azure CLI / Bicep artifacts that can embed subscription and tenant IDs
+.azure/
+*.parameters.json
+!*.parameters.example.json
+
+# ------------------------------------------------------------------ python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --------------------------------------------------------------- artifacts
+# Exported traces embed indexed document content and the resolved config.
+*-trace.json
+*-comparison.json
+ga-vs-preview.json
+agentic-rag-config.json
+
+# Generated sample corpus is reproducible via data/generate_data.py.
+# Uncomment if you would rather not ship it:
+# data/docs/
+
+# ----------------------------------------------------------------- tooling
+.vscode/
+.idea/
+*.swp
+*~
+
+# ---------------------------------------------------------------------- os
+.DS_Store
+Thumbs.db
+desktop.ini

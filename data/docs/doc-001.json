@@ -1,0 +1,10 @@
+{
+  "id": "doc-001",
+  "title": "Contoso、生成AIプラットフォームの国内提供を開始",
+  "content": "Contosoは、企業向け生成AIプラットフォームの国内提供を開始したと発表しました。社内文書を対象とした検索と要約に対応し、既存のIDプロバイダーと連携した権限制御を備えます。同社は金融および製造業を中心に導入を進める方針で、初年度は50社への提供を目標としています。",
+  "publisher": "Contoso",
+  "category": "generative-ai",
+  "language": "ja",
+  "published_date": "2026-07-14T09:00:00Z",
+  "url": "https://example.invalid/articles/doc-001"
+}

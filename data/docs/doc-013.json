@@ -1,0 +1,10 @@
+{
+  "id": "doc-013",
+  "title": "AdventureWorks、製造ラインの異常検知にAIを適用",
+  "content": "AdventureWorksは、製造ラインの異常検知にAIモデルを適用し、検査工程の所要時間を短縮したと発表しました。過去3年分の検査記録を学習データとして利用し、目視検査では見落とされやすい微細な傷の検出精度が向上しています。同社は今後、検知結果の根拠を作業者に提示する仕組みの整備を進めます。",
+  "publisher": "AdventureWorks",
+  "category": "ai-industry",
+  "language": "ja",
+  "published_date": "2026-08-19T00:50:00Z",
+  "url": "https://example.invalid/articles/doc-013"
+}

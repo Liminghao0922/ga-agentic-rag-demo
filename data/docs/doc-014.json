@@ -1,0 +1,10 @@
+{
+  "id": "doc-014",
+  "title": "AdventureWorks Labs shares a prompt regression test method",
+  "content": "AdventureWorks Labs described how it runs regression tests for prompts. Every prompt change is evaluated against a frozen question set, and a change is rejected when grounded accuracy drops even if reviewers prefer the new wording.",
+  "publisher": "AdventureWorks",
+  "category": "generative-ai",
+  "language": "en",
+  "published_date": "2026-07-21T09:35:00Z",
+  "url": "https://example.invalid/articles/doc-014"
+}

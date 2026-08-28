@@ -1,0 +1,40 @@
+{
+  "name": "ga-agentic-rag-source",
+  "description": "Search index knowledge source for the GA-only demo.",
+  "kind": "searchIndex",
+  "searchIndexParameters": {
+    "searchIndexName": "ga-agentic-rag-index",
+    "semanticConfigurationName": "default-semantic-config",
+    "searchFields": [
+      {
+        "name": "*"
+      }
+    ],
+    "sourceDataFields": [
+      {
+        "name": "id"
+      },
+      {
+        "name": "title"
+      },
+      {
+        "name": "content"
+      },
+      {
+        "name": "publisher"
+      },
+      {
+        "name": "category"
+      },
+      {
+        "name": "language"
+      },
+      {
+        "name": "published_date"
+      },
+      {
+        "name": "url"
+      }
+    ]
+  }
+}

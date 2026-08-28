@@ -1,0 +1,9 @@
+{
+  "_comment": "Copy to run-local.settings.json and fill in your own resource names. The real file is gitignored.",
+  "searchService": "srch-agentic-rag-xxxx",
+  "openAiAccount": "aif-agentic-rag-xxxx",
+  "knowledgeBase": "ga-agentic-rag-kb",
+  "knowledgeSource": "ga-agentic-rag-source",
+  "previewKnowledgeBase": "ga-agentic-rag-kb-preview",
+  "answerDeployment": "gpt-5-mini"
+}

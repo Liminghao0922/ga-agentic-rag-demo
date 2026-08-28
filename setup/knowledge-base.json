@@ -1,0 +1,9 @@
+{
+  "name": "ga-agentic-rag-kb",
+  "description": "Knowledge base for the GA-only Agentic RAG demo. No models block is defined, because the application supplies explicit intents instead of relying on service-side query planning.",
+  "knowledgeSources": [
+    {
+      "name": "ga-agentic-rag-source"
+    }
+  ]
+}

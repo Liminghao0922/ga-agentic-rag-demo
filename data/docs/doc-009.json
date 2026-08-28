@@ -1,0 +1,10 @@
+{
+  "id": "doc-009",
+  "title": "Northwind、社内ナレッジ検索を刷新し問い合わせを削減",
+  "content": "Northwindは社内ナレッジ検索を刷新し、ヘルプデスクへの問い合わせ件数が前年同月比で27パーセント減少したと発表しました。検索対象を部門ごとに絞り込めるようにしたことが効果的だったとしています。一方で、古い規程が検索結果に残る問題が残っており、公開日によるフィルターの追加を検討しています。",
+  "publisher": "Northwind",
+  "category": "ai-industry",
+  "language": "ja",
+  "published_date": "2026-08-11T05:30:00Z",
+  "url": "https://example.invalid/articles/doc-009"
+}

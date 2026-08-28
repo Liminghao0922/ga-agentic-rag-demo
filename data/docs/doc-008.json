@@ -1,0 +1,10 @@
+{
+  "id": "doc-008",
+  "title": "Fabrikam documents a checklist for AI vendor selection",
+  "content": "Fabrikam published a vendor selection checklist for AI services. The checklist asks buyers to confirm the general availability status of every dependency, the data residency guarantees, and the documented deprecation policy before signing a multi-year agreement.",
+  "publisher": "Fabrikam",
+  "category": "ai-governance",
+  "language": "en",
+  "published_date": "2026-05-06T08:05:00Z",
+  "url": "https://example.invalid/articles/doc-008"
+}

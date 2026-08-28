@@ -1,0 +1,10 @@
+{
+  "id": "doc-005",
+  "title": "Fabrikam、RAG検索の精度改善に関する技術レポートを公開",
+  "content": "Fabrikamは、RAG構成における検索精度の改善手法をまとめた技術レポートを公開しました。レポートでは、除外条件を自然言語のまま検索クエリに渡すと意図と逆の結果が返る場合があると指摘し、除外対象をメタデータのフィルターとして表現する設計を推奨しています。また、検索結果が不足した場合に条件を緩めて再検索する制御の有効性も報告されました。",
+  "publisher": "Fabrikam",
+  "category": "generative-ai",
+  "language": "ja",
+  "published_date": "2026-08-05T01:00:00Z",
+  "url": "https://example.invalid/articles/doc-005"
+}
