@@ -4,7 +4,7 @@ End-to-end setup for the GA-only Agentic RAG demo: sample data in Blob Storage,
 an Azure AI Search index, and a GA knowledge base queried with API version
 `2026-04-01`.
 
-All commands are PowerShell.
+All commands are PowerShell and run from the repository root, not from `docs`.
 
 ## 0. Prerequisites
 
@@ -22,7 +22,7 @@ Want to see the pipeline before provisioning anything? Skip to
 ## 1. Generate the sample data
 
 ```powershell
-cd "C:\Microsoft Scout\ga-agentic-rag-demo"
+cd C:\src\ga-agentic-rag-demo
 py -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 .\.venv\Scripts\python data\generate_data.py
@@ -149,9 +149,10 @@ Invoke-RestMethod -Method Put `
 ```
 
 `knowledge-base.json` intentionally has **no `models` block**. Service-side query
-planning is not used — the application sends explicit `intents`. If your service
-rejects a knowledge base without `models`, add an `azureOpenAI` model block; the
-demo still never triggers planning, because every request carries `intents`.
+planning is not used — the application sends explicit `intents`. Do not add a
+`models` block to the GA knowledge base. For service-side planning and answers,
+create a separate Preview knowledge base using the flags documented in
+[README](../README.md#provisioning-azure-resources).
 
 ## 7. Configure the demo
 
@@ -176,7 +177,7 @@ the planner falls back to the regex parser when Azure OpenAI is not configured.
 ## 8. Verify
 
 ```powershell
-.\.venv\Scripts\python verify_setup.py
+.\.venv\Scripts\python -m src.verify_setup
 ```
 
 This runs one unfiltered retrieval and one with `publisher ne 'Contoso'`, prints the
@@ -186,19 +187,19 @@ the filter.
 ## 9. Try the demo
 
 ```powershell
-.\.venv\Scripts\python app.py "Contoso以外のAI情報を集めて"
-.\.venv\Scripts\python app.py "AIガバナンスの取り組みを教えて"
-.\.venv\Scripts\python app.py "Collect AI infrastructure news excluding Northwind" llm
+.\.venv\Scripts\python -m src.app "Contoso以外のAI情報を集めて"
+.\.venv\Scripts\python -m src.app "AIガバナンスの取り組みを教えて"
+.\.venv\Scripts\python -m src.app "Collect AI infrastructure news excluding Northwind" llm
 ```
 
 Inspect `queryPlan` in the output to see the extracted topic, exclusions, intents, and
-the generated `filter_expression`, then check `retrieval.activity` for the actual
-search calls the service executed.
+the generated `filter_expression`, then check `steps[*].activity` for the
+actual search calls the service executed.
 
 ## 10. Open the inspection UI
 
 ```powershell
-.\.venv\Scripts\python web.py
+.\.venv\Scripts\python -m src.web
 ```
 
 Browse to <http://127.0.0.1:5000>. Each run shows the query plan, the exact
@@ -216,17 +217,19 @@ py -m venv .venv
 .\.venv\Scripts\python data\generate_data.py
 
 $env:MOCK_SEARCH="true"
+$env:KNOWLEDGE_BASE_NAME="ga-agentic-rag-kb"
 $env:KNOWLEDGE_SOURCE_NAME="ga-agentic-rag-source"
-.\.venv\Scripts\python web.py
+.\.venv\Scripts\python -m src.web
 ```
 
-`mock_search.py` answers retrieval calls from `data\docs` using the same response
+`src\mock_search.py` answers retrieval calls from `data\docs` using the same response
 shape as the GA API, so exclusion filters, intent fan-out, result merging, and the
 re-search step all behave as they will against the real service. Ranking quality is
 not comparable — the mock uses keyword overlap, not the semantic reranker.
 
 Without Azure OpenAI, the planner falls back to the regex parser and the answer
 stage shows a clearly labeled extractive fallback rather than a generated answer.
+Select GA mode on both sides in the UI; Preview mode requires a real service.
 
 ## Cleanup
 

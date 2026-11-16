@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-DOCS_DIR = Path(__file__).resolve().parent / "data" / "docs"
+DOCS_DIR = Path(__file__).resolve().parent.parent / "data" / "docs"
 STOP_WORDS = {
     "the", "a", "an", "of", "for", "and", "or", "to", "in", "on", "about",
     "collect", "information", "news", "related", "please", "give", "me",

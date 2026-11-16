@@ -1,7 +1,9 @@
 import unittest
+from unittest.mock import patch
 
-from config import build_config
-from modes import MODES, run_mode
+from src.clients import AzureCallError
+from src.config import build_config
+from src.modes import MODES, run_mode, run_preview_only
 
 BASE = {
     "searchEndpoint": "https://demo.search.windows.net",
@@ -57,6 +59,35 @@ class ModeGuardTests(unittest.TestCase):
         self.assertIn("preview knowledge base", str(ctx.exception).lower())
 
 
+class PreviewInstructionAccessTests(unittest.TestCase):
+    def test_denied_optional_instructions_preserve_retrieval_and_answer(self):
+        config = build_config({**BASE, "previewKnowledgeBase": "kb-preview"})
+        reference = {"docKey": "doc-1", "sourceData": {"publisher": "Fabrikam"}}
+        result = {
+            "plan": {
+                "rounds": [],
+                "generatedQueries": ["AI"],
+                "replanned": False,
+                "totals": {},
+            },
+            "payload": {},
+            "references": [reference],
+            "answer": "A grounded answer.",
+            "answerIsSynthesized": True,
+            "reasoningEffort": "medium",
+            "outputMode": "answerSynthesis",
+        }
+        with (
+            patch("src.modes.run_preview", return_value=result),
+            patch("src.modes.get_instructions", side_effect=AzureCallError("Denied", status=403)),
+        ):
+            trace = run_preview_only("AI", config)
+        self.assertEqual(trace["references"], [reference])
+        self.assertEqual(trace["answer"]["text"], "A grounded answer.")
+        self.assertFalse(trace["planning"]["instructions"]["available"])
+        self.assertEqual(trace["planning"]["instructions"]["reason"], "Denied")
+
+
 class GaAppTraceTests(unittest.TestCase):
     """The GA mode runs fully against the mock backend, so it is testable offline."""
 
@@ -97,7 +128,7 @@ class GaAppTraceTests(unittest.TestCase):
 
 class TokenMeterTests(unittest.TestCase):
     def test_records_usage_from_a_chat_response(self):
-        from clients import TokenMeter
+        from src.clients import TokenMeter
 
         m = TokenMeter()
         m.record("queryPlanning", "gpt-5-mini",
@@ -114,7 +145,7 @@ class TokenMeterTests(unittest.TestCase):
         self.assertEqual(t["elapsedMs"], 1542.4)
 
     def test_missing_usage_does_not_break_totals(self):
-        from clients import TokenMeter
+        from src.clients import TokenMeter
 
         m = TokenMeter()
         m.record("chat", "d", None, 10.0)
@@ -123,7 +154,7 @@ class TokenMeterTests(unittest.TestCase):
         self.assertEqual(t["callCount"], 1)
 
     def test_empty_meter(self):
-        from clients import TokenMeter
+        from src.clients import TokenMeter
 
         t = TokenMeter().totals()
         self.assertEqual(t["subtotal"], 0)
@@ -147,7 +178,7 @@ class CostShapeTests(unittest.TestCase):
         self.assertEqual(trace["cost"]["search"]["subtotal"], 0)
 
     def test_search_subtotal_includes_reasoning(self):
-        from modes import _search_cost
+        from src.modes import _search_cost
 
         c = _search_cost({
             "planningInputTokens": 1000, "planningOutputTokens": 100,

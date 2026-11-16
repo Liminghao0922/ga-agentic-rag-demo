@@ -55,6 +55,9 @@ param mockSearch bool = false
 @description('Minimum replicas. Keep at 1 to avoid cold starts during a demo.')
 param minReplicas int = 1
 
+@description('Optional ingress restriction during setup, before Entra login is enabled.')
+param ingressAllowedIp string = ''
+
 var suffix = uniqueString(resourceGroup().id, appName)
 var identityName = '${appName}-id'
 var envName = '${appName}-env'
@@ -125,6 +128,13 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
         targetPort: 8000
         transport: 'auto'
         allowInsecure: false
+        ipSecurityRestrictions: empty(ingressAllowedIp) ? [] : [
+          {
+            name: 'deployment-client'
+            action: 'Allow'
+            ipAddressRange: ingressAllowedIp
+          }
+        ]
       }
       registries: [
         {

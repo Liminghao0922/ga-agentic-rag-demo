@@ -18,6 +18,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$ResourceGroup,
+    [string]$Subscription,
     [string]$Location = 'japaneast',
     [string]$AppName = 'agentic-rag-console',
     [string]$AcrName = "acragenticrag$((Get-Random -Maximum 99999))",
@@ -44,7 +45,8 @@ param(
     [string]$AnswerDeployment,
     [string]$PlannerDeployment,
 
-    [switch]$MockSearch
+    [switch]$MockSearch,
+    [string]$IngressAllowedIp
 )
 
 $ErrorActionPreference = 'Stop'
@@ -65,14 +67,19 @@ function Step($msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 # explicitly. Without this, a failed build silently deploys a missing image.
 function Invoke-Az {
     param([Parameter(Mandatory)][string[]]$Arguments, [string]$What)
-    & az @Arguments
+    & az @Arguments --subscription $Subscription
     if ($LASTEXITCODE -ne 0) {
         throw "$What failed (az exited with $LASTEXITCODE). Command: az $($Arguments -join ' ')"
     }
 }
 
 Step "Checking Azure CLI login"
-$account = az account show --output json | ConvertFrom-Json
+$accountArguments = @('account', 'show', '--output', 'json')
+if ($Subscription) { $accountArguments += @('--subscription', $Subscription) }
+$accountJson = & az @accountArguments
+if ($LASTEXITCODE -ne 0) { throw 'Azure CLI login check failed.' }
+$account = $accountJson | ConvertFrom-Json
+$Subscription = $account.id
 Write-Host "Subscription: $($account.name) ($($account.id))"
 
 Step "Creating resource group '$ResourceGroup'"
@@ -89,14 +96,14 @@ $image = "$AcrName.azurecr.io/${AppName}:$ImageTag"
 # output through colorama with a hardcoded cp1252 encoder and crashes on the
 # non-ASCII characters pip emits in its progress bars. The build itself succeeds
 # server-side, so streaming would turn a good build into a false failure.
-$runJson = az acr build --registry $AcrName --image "${AppName}:$ImageTag" $root --no-logs --output json
+$runJson = az acr build --registry $AcrName --image "${AppName}:$ImageTag" $root --no-logs --output json --subscription $Subscription
 if ($LASTEXITCODE -ne 0) { throw "Queueing the container image build failed (az exited with $LASTEXITCODE)." }
 $runId = ($runJson | ConvertFrom-Json).runId
 Write-Host "Build run: $runId"
 
 $status = ''
 foreach ($attempt in 1..120) {
-    $status = az acr task show-run --registry $AcrName --run-id $runId --query status --output tsv 2>$null
+    $status = Invoke-Az @('acr','task','show-run','--registry',$AcrName,'--run-id',$runId,'--query','status','--output','tsv') -What 'Build status query'
     if ($status -in @('Succeeded', 'Failed', 'Canceled', 'Error', 'Timeout')) { break }
     Start-Sleep -Seconds 5
 }
@@ -105,8 +112,8 @@ if ($status -ne 'Succeeded') {
 }
 
 # Confirm the image really landed; a crashed log stream must not look like success.
-$tagExists = az acr repository show-tags --name $AcrName --repository $AppName `
-    --query "[?@=='$ImageTag'] | length(@)" --output tsv 2>$null
+$tagExists = Invoke-Az @('acr','repository','show-tags','--name',$AcrName,'--repository',$AppName,
+    '--query',"[?@=='$ImageTag'] | length(@)",'--output','tsv') -What 'Image tag query'
 if ($tagExists -ne '1') {
     throw "Image tag '$ImageTag' is not present in $AcrName. Check: az acr task list-runs --registry $AcrName"
 }
@@ -116,6 +123,7 @@ $searchEndpoint = if ($SearchServiceName) { "https://$SearchServiceName.search.w
 
 Step "Deploying Container App"
 $deploymentJson = az deployment group create `
+    --subscription $Subscription `
     --resource-group $ResourceGroup `
     --template-file (Join-Path $PSScriptRoot 'main.bicep') `
     --parameters `
@@ -131,6 +139,7 @@ $deploymentJson = az deployment group create `
         answerDeployment=$AnswerDeployment `
         plannerDeployment=$PlannerDeployment `
         mockSearch=$($MockSearch.IsPresent.ToString().ToLower()) `
+        ingressAllowedIp=$IngressAllowedIp `
     --query properties.outputs --output json
 if ($LASTEXITCODE -ne 0) { throw "Container App deployment failed (az exited with $LASTEXITCODE)." }
 $deployment = $deploymentJson | ConvertFrom-Json
@@ -140,21 +149,22 @@ $principalId = $deployment.principalId.value
 
 Step "Granting RBAC to the app identity"
 if ($SearchServiceName -and $SearchResourceGroup) {
-    $searchId = az search service show --name $SearchServiceName `
-        --resource-group $SearchResourceGroup --query id --output tsv
+    $searchId = Invoke-Az @('resource','show','--name',$SearchServiceName,
+        '--resource-type','Microsoft.Search/searchServices','--resource-group',$SearchResourceGroup,
+        '--query','id','--output','tsv') -What 'Search resource lookup'
 
     # Required: allows retrieving from knowledge bases.
-    az role assignment create --assignee-object-id $principalId `
-        --assignee-principal-type ServicePrincipal `
-        --role 'Search Index Data Reader' --scope $searchId --output none
+    Invoke-Az @('role','assignment','create','--assignee-object-id',$principalId,
+        '--assignee-principal-type','ServicePrincipal','--role','Search Index Data Reader',
+        '--scope',$searchId,'--output','none') -What 'Search retrieval role assignment'
     Write-Host "Granted 'Search Index Data Reader' on $SearchServiceName"
 
     if ($GrantSchemaIntrospection) {
         # Optional: enables the filterable-field dropdown. This role can also read
         # admin keys, so grant it only when you accept that.
-        az role assignment create --assignee-object-id $principalId `
-            --assignee-principal-type ServicePrincipal `
-            --role 'Search Service Contributor' --scope $searchId --output none
+        Invoke-Az @('role','assignment','create','--assignee-object-id',$principalId,
+            '--assignee-principal-type','ServicePrincipal','--role','Search Service Contributor',
+            '--scope',$searchId,'--output','none') -What 'Search schema role assignment'
         Write-Host "Granted 'Search Service Contributor' (schema introspection)"
     } else {
         Write-Host "Skipped 'Search Service Contributor'. Schema introspection will return 403;" -ForegroundColor Yellow
@@ -168,25 +178,26 @@ if ($SearchServiceName -and $SearchResourceGroup) {
 }
 
 if ($OpenAiAccountName -and $OpenAiResourceGroup) {
-    $aoaiId = az cognitiveservices account show --name $OpenAiAccountName `
-        --resource-group $OpenAiResourceGroup --query id --output tsv
-    az role assignment create --assignee-object-id $principalId `
-        --assignee-principal-type ServicePrincipal `
-        --role 'Cognitive Services OpenAI User' --scope $aoaiId --output none
+    $aoaiId = Invoke-Az @('cognitiveservices','account','show','--name',$OpenAiAccountName,
+        '--resource-group',$OpenAiResourceGroup,'--query','id','--output','tsv') -What 'OpenAI resource lookup'
+    Invoke-Az @('role','assignment','create','--assignee-object-id',$principalId,
+        '--assignee-principal-type','ServicePrincipal','--role','Cognitive Services OpenAI User',
+        '--scope',$aoaiId,'--output','none') -What 'OpenAI role assignment'
     Write-Host "Granted 'Cognitive Services OpenAI User' on $OpenAiAccountName"
 
     # A preview knowledge base calls the model from inside the search service, so
     # the SEARCH service's own identity needs access too - not just the app's.
     if ($PreviewKnowledgeBase -and $SearchServiceName -and $SearchResourceGroup) {
-        $searchMi = az search service show --name $SearchServiceName `
-            --resource-group $SearchResourceGroup --query identity.principalId --output tsv
+        $searchMi = Invoke-Az @('resource','show','--name',$SearchServiceName,
+            '--resource-type','Microsoft.Search/searchServices','--resource-group',$SearchResourceGroup,
+            '--query','identity.principalId','--output','tsv') -What 'Search identity lookup'
         if ([string]::IsNullOrWhiteSpace($searchMi)) {
             Write-Host "Search service has no managed identity. Enable one so the preview knowledge base can call the model:" -ForegroundColor Yellow
             Write-Host "  az search service update --name $SearchServiceName --resource-group $SearchResourceGroup --identity-type SystemAssigned" -ForegroundColor Yellow
         } else {
-            az role assignment create --assignee-object-id $searchMi `
-                --assignee-principal-type ServicePrincipal `
-                --role 'Cognitive Services User' --scope $aoaiId --output none
+            Invoke-Az @('role','assignment','create','--assignee-object-id',$searchMi,
+                '--assignee-principal-type','ServicePrincipal','--role','Cognitive Services User',
+                '--scope',$aoaiId,'--output','none') -What 'Search model role assignment'
             Write-Host "Granted 'Cognitive Services User' to the search service identity (required by the preview knowledge base)"
         }
     }
@@ -197,17 +208,29 @@ if ($OpenAiAccountName -and $OpenAiResourceGroup) {
 Step "Verifying the deployment"
 $healthy = $false
 foreach ($attempt in 1..10) {
-    try {
-        if ((Invoke-RestMethod "$appUrl/api/health" -TimeoutSec 20).status -eq 'ok') {
+    if ($IngressAllowedIp) {
+        $health = Invoke-Az @('containerapp','revision','list','--name',$AppName,
+            '--resource-group',$ResourceGroup,'--query',
+            "[?properties.active && properties.healthState=='Healthy'] | length(@)",'--output','tsv') -What 'Revision health query'
+        if ([int]$health -gt 0) {
             $healthy = $true; break
         }
-    } catch { Start-Sleep -Seconds 6 }
+        Start-Sleep -Seconds 6
+    } else {
+        try {
+            if ((Invoke-RestMethod "$appUrl/api/health" -TimeoutSec 20).status -eq 'ok') {
+                $healthy = $true; break
+            }
+        } catch {
+            Write-Host "Health check attempt $attempt failed: $($_.Exception.Message)" -ForegroundColor Yellow
+            Start-Sleep -Seconds 6
+        }
+    }
 }
 if ($healthy) {
     Write-Host "Health check passed." -ForegroundColor Green
 } else {
-    Write-Host "Health check did not pass yet. Inspect logs with:" -ForegroundColor Yellow
-    Write-Host "  az containerapp logs show -n $AppName -g $ResourceGroup --tail 100" -ForegroundColor Yellow
+    throw "Health check failed. Inspect logs: az containerapp logs show -n $AppName -g $ResourceGroup --subscription $Subscription --tail 100"
 }
 
 Step "Deployed"

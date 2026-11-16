@@ -2,9 +2,9 @@ import json
 import os
 import unittest
 
-from app import build_retrieve_payload, parse_query, run_agentic_rag
-from mock_search import apply_filter, mock_retrieve
-from query_planner import llm_parse_query, plan_query
+from src.app import build_retrieve_payload, parse_query, run_agentic_rag
+from src.mock_search import apply_filter, mock_retrieve
+from src.query_planner import llm_parse_query, plan_query
 
 
 def fake_chat(payload: dict):

@@ -21,7 +21,7 @@ from typing import Any, Callable
 
 import requests
 
-from config import (
+from .config import (
     AOAI_SCOPE,
     SEARCH_API_VERSION,
     SEARCH_SCOPE,
@@ -167,7 +167,7 @@ def _get(url: str, headers: dict[str, str], *, operation: str, config: AppConfig
 def build_retrieve_fn(config: AppConfig) -> Callable[[dict[str, Any]], dict[str, Any]]:
     """Return a retrieve callable bound to this configuration."""
     if config.mock_search:
-        from mock_search import mock_retrieve
+        from .mock_search import mock_retrieve
 
         return mock_retrieve
 

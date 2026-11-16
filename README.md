@@ -1,10 +1,10 @@
 # Agentic RAG Debug Console
 
 A side-by-side debugging tool for agentic retrieval on Azure AI Search. It runs
-the same question through **two of three implementation modes** and shows exactly
+the same question through **two implementation modes** and shows exactly
 where they diverge: query planning, retrieval, results, model cost, and answer.
 
-![Debug console](console.png)
+![Debug console](docs/images/console.png)
 
 ## The two modes
 
@@ -174,6 +174,7 @@ explicit parameter, or `-Mock` — nothing environment-specific is committed.
 
 ## Quick start (no Azure resources)
 Mock mode covers the GA mode only — the preview modes need a real service.
+Select **Search GA API + Application** on both sides when comparing offline.
 
 ```powershell
 py -m venv .venv
@@ -183,7 +184,7 @@ py -m venv .venv
 $env:MOCK_SEARCH="true"
 $env:KNOWLEDGE_BASE_NAME="ga-agentic-rag-kb"
 $env:KNOWLEDGE_SOURCE_NAME="ga-agentic-rag-source"
-.\.venv\Scripts\python web.py      # http://127.0.0.1:5000
+.\.venv\Scripts\python -m src.web  # http://127.0.0.1:5000
 ```
 
 Mock mode answers retrieval from `data/docs` with the same response shape as the
@@ -213,7 +214,7 @@ All configuration lives in the browser, not on the server:
 - Keys → `sessionStorage` (cleared when the tab closes)
 - The server is stateless and stores nothing
 
-Environment variables only **seed** the panel. See [DEPLOY.md](DEPLOY.md).
+Environment variables only **seed** the panel. See [DEPLOY.md](docs/DEPLOY.md).
 
 ### Credentials
 
@@ -252,7 +253,7 @@ py setup\provision.py --endpoint https://<svc>.search.windows.net --api-key $key
 ```
 
 Use `--mode push` to skip Blob storage entirely. Omit the `--preview-*` flags to
-create only the GA knowledge base. See [SETUP.md](SETUP.md) for the manual steps.
+create only the GA knowledge base. See [SETUP.md](docs/SETUP.md) for the manual steps.
 
 ## Sample data
 
@@ -270,20 +271,23 @@ names to canonical values with an alias table before building the filter.
 
 | File | Purpose |
 | --- | --- |
-| `web.py` | Stateless Flask API + UI |
-| `modes.py` | The two modes, normalized into one trace shape |
-| `config.py` | Config validation, endpoint allow-list, secret redaction |
-| `clients.py` | Search/OpenAI calls, managed identity, introspection, diagnostics |
-| `preview_client.py` | Preview retrieval and activity parsing |
-| `app.py` | GA pipeline orchestration |
-| `query_planner.py` | Rule-based and LLM query planners |
-| `mock_search.py` | Offline stand-in for the retrieve API |
+| `src/web.py`, `src/templates/` | Stateless Flask API + UI |
+| `src/modes.py` | The two modes, normalized into one trace shape |
+| `src/config.py` | Config validation, endpoint allow-list, secret redaction |
+| `src/clients.py` | Search/OpenAI calls, managed identity, introspection, diagnostics |
+| `src/preview_client.py` | Preview retrieval and activity parsing |
+| `src/app.py` | GA pipeline orchestration |
+| `src/query_planner.py` | Rule-based and LLM query planners |
+| `src/mock_search.py` | Offline stand-in for the retrieve API |
+| `src/verify_setup.py` | Live setup verification |
+| `tests/` | Offline unit tests |
+| `docs/` | Setup/deployment guides and screenshots |
 | `data/`, `setup/` | Sample dataset and Azure resource definitions |
 | `deploy/` | Bicep + deployment script for Container Apps |
 
 ## Application-side query planning
 
-`query_planner.py` provides two planners, selected with `QUERY_PLANNER` or the UI:
+`src/query_planner.py` provides two planners, selected with `QUERY_PLANNER` or the UI:
 
 | Mode | Behavior |
 | --- | --- |
@@ -298,13 +302,22 @@ field-name allow-list.
 
 ## Other docs
 
-- [SETUP.md](SETUP.md) — create the index, indexer, and knowledge bases
-- [DEPLOY.md](DEPLOY.md) — Container Apps deployment, RBAC, and required hardening
+- [SETUP.md](docs/SETUP.md) — create the index, indexer, and knowledge bases
+- [DEPLOY.md](docs/DEPLOY.md) — Container Apps deployment, RBAC, and required hardening
+
+Run Python entry points as modules from the repository root (`py -m src.web`,
+`py -m src.app`, or `py -m src.verify_setup`). Keep `.env` and
+`run-local.settings.json` at the root.
+
+Local settings, `.env`, Azure deployment records (`.azure/`, `.copilot-azure/`),
+private Bicep parameters, credentials, virtual environments, caches, logs and
+build outputs are gitignored. Keep example settings and the synthetic sample
+corpus under version control; do not add real customer documents to `data/docs`.
 
 ## Tests
 
 ```powershell
-py -m unittest discover -s . -p "test_*.py"
+py -m unittest discover -s tests -p "test_*.py"
 ```
 
 No Azure calls: the LLM planner uses an injected fake chat client, retrieval runs

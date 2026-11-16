@@ -1,5 +1,8 @@
 # Deploying the Debug Console to Azure Container Apps
 
+Run the commands below from the repository root, not from `docs`.
+The examples use PowerShell 7 and Azure CLI.
+
 The console is a **stateless** app: every request carries its own configuration
 and nothing is persisted server-side. That is what makes it safe to scale and
 keeps the container from becoming a credential store.
@@ -48,9 +51,44 @@ az search service update --name <search-service> --resource-group <rg> --auth-op
 
 ## Deploy
 
+### Create everything from scratch
+
+`deploy/deploy-new.ps1` also creates Search Basic with semantic search, an Azure
+OpenAI model deployment, private Blob data, and a Basic registry. It uploads the
+sample corpus, provisions both knowledge bases, enables Entra sign-in and grants
+the deploying user access. Use a new app name to avoid reusing an old Entra
+registration. Verify the model version/SKU and regional quota first.
+
 ```powershell
-cd deploy
-./deploy.ps1 `
+.\deploy\deploy-new.ps1 `
+    -Subscription <subscription-id> `
+    -ResourceGroup <new-resource-group> `
+    -AppName <new-app-name> `
+    -Location japaneast `
+    -ModelName <supported-model> `
+    -ModelVersion <supported-version> `
+    -IngressAllowedIp <your-public-ip/32>
+```
+
+The temporary ingress IP restriction is removed only after Entra protection is
+verified. If `-IngressAllowedIp` is omitted, it uses the non-routable documentation
+address `192.0.2.1/32` to block public clients during setup; revision probes still
+verify container health. Backend service credentials are not written to files.
+Blob access and model calls use managed identities; setup uses a Search admin key
+in memory.
+The script requires the root `.venv` with `requirements.txt` installed and
+permission to create resources, role assignments and app registrations.
+If backend provisioning succeeded but a later step failed, `-SkipBackend` reuses
+that successful deployment's outputs when retrying the same app name.
+`-SkipAppDeployment` also skips the completed image/app phase. When subscription
+policy disables public Blob access, use `-IngestionMode push` to ingest the same
+20 documents directly into Search without relaxing storage network controls.
+In that mode the storage account is created but no Blob data source/indexer is used.
+
+### Use existing Search and model resources
+
+```powershell
+.\deploy\deploy.ps1 `
     -ResourceGroup rg-rag-console `
     -Location japaneast `
     -SearchServiceName my-search-service `
@@ -74,16 +112,11 @@ omit the search parameters. The image bundles the sample dataset.
 
 ## Lock down the ingress
 
-`deploy.ps1` prints these at the end. Run them before sharing the URL:
+Use the authentication script before sharing the URL. It configures the callback,
+creates a client secret, enables sign-in, and requires explicit user assignment:
 
 ```powershell
-az ad app create --display-name "agentic-rag-console" --sign-in-audience AzureADMyOrg
-# using the resulting appId and a client secret you create:
-az containerapp auth microsoft update -n agentic-rag-console -g rg-rag-console `
-    --client-id <appId> --client-secret <secret> --tenant-id <tenantId> --yes
-az containerapp auth update -n agentic-rag-console -g rg-rag-console `
-    --unauthenticated-client-action RedirectToLoginPage `
-    --redirect-provider azureactivedirectory
+.\deploy\setup-auth.ps1 -ResourceGroup rg-rag-console -GrantCurrentUser
 ```
 
 Creating the app registration requires directory permissions. If you cannot
@@ -130,7 +163,7 @@ docker run --rm -p 8000:8000 -e MOCK_SEARCH=true `
     -e KNOWLEDGE_BASE_NAME=kb -e KNOWLEDGE_SOURCE_NAME=ks agentic-rag-console
 ```
 
-For managed-identity mode locally, run `web.py` directly after `az login` instead;
+For managed-identity mode locally, run `py -m src.web` after `az login` instead;
 `DefaultAzureCredential` then picks up your Azure CLI session.
 
 ## Restricting access to specific people
@@ -139,22 +172,23 @@ For managed-identity mode locally, run `web.py` directly after `az login` instea
 locks it down and manages who can get in:
 
 ```powershell
-cd deploy
-
 # One-time: require Entra sign-in, and require explicit assignment
-./setup-auth.ps1 -ResourceGroup rg-rag-console
+.\deploy\setup-auth.ps1 -ResourceGroup rg-rag-console -GrantCurrentUser
 
 # Invite a customer as a B2B guest and grant them access
-./setup-auth.ps1 -ResourceGroup rg-rag-console -SkipAuthSetup `
+.\deploy\setup-auth.ps1 -ResourceGroup rg-rag-console -SkipAuthSetup `
     -InviteEmail customer@contoso.com
 
 # Revoke access later
-./setup-auth.ps1 -ResourceGroup rg-rag-console -SkipAuthSetup `
+.\deploy\setup-auth.ps1 -ResourceGroup rg-rag-console -SkipAuthSetup `
     -RevokeEmail customer@contoso.com
 ```
 
 The script verifies that `/`, `/api/bootstrap`, and `/api/compare` all reject
 anonymous requests, and fails loudly if any of them do not.
+
+Pass `-GrantCurrentUser` to assign the deploying user. The script appends a new
+auth secret instead of deleting other credentials on an existing registration.
 
 ### Why "assignment required" matters
 

@@ -20,17 +20,17 @@ from __future__ import annotations
 import dataclasses
 from typing import Any, Callable
 
-from app import (
+from .app import (
     ANSWER_SYSTEM_PROMPT,
     build_answer_context,
     build_retrieve_payload,
     compose_answer,
     extract_references,
 )
-from clients import TokenMeter, build_chat_fn, build_retrieve_fn
-from config import SEARCH_API_VERSION, AppConfig
-from preview_client import PREVIEW_API_VERSION, get_instructions, run_preview
-from query_planner import plan_query
+from .clients import AzureCallError, TokenMeter, build_chat_fn, build_retrieve_fn
+from .config import SEARCH_API_VERSION, AppConfig
+from .preview_client import PREVIEW_API_VERSION, get_instructions, run_preview
+from .query_planner import plan_query
 
 MODES: dict[str, dict[str, str]] = {
     "gaApp": {
@@ -138,7 +138,7 @@ def _app_planned_run(
     payload_builder: Callable[[Any, list[str] | None], dict[str, Any]],
 ) -> dict[str, Any]:
     """Shared application-side pipeline. Currently used by gaApp."""
-    from app import _plan_from_override
+    from .app import _plan_from_override
 
     meter = TokenMeter()
     planner_chat, answer_chat = _chat_fns(config, meter)

@@ -8,7 +8,7 @@ If the second run still returns Contoso documents, the filter field is not
 wired correctly and exclusion queries cannot be trusted.
 
 Usage:
-    py verify_setup.py
+    py -m src.verify_setup
 """
 
 from __future__ import annotations
@@ -19,8 +19,8 @@ import sys
 
 from dotenv import load_dotenv
 
-from app import build_retrieve_payload, extract_references, retrieve
-from query_planner import QueryPlan
+from .app import build_retrieve_payload, extract_references, retrieve
+from .query_planner import QueryPlan
 
 EXCLUDED_PUBLISHER = "Contoso"
 PROBE_INTENT = "AI"

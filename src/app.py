@@ -11,7 +11,7 @@ from typing import Any, Callable
 import requests
 from dotenv import load_dotenv
 
-from query_planner import (
+from .query_planner import (
     QueryPlan,
     azure_openai_chat,
     plan_query,
@@ -266,13 +266,13 @@ def main() -> None:
         planner_mode = args[1]
         args = args[:1]
     if len(args) != 1:
-        raise SystemExit('Usage: python app.py "your question" [rule|llm|auto]')
+        raise SystemExit('Usage: python -m src.app "your question" [rule|llm|auto]')
 
     user_query = args[0]
     load_dotenv()
     retrieve_fn = None
     if os.getenv("MOCK_SEARCH", "false").strip().lower() in {"1", "true", "yes"}:
-        from mock_search import mock_retrieve
+        from .mock_search import mock_retrieve
 
         retrieve_fn = mock_retrieve
 

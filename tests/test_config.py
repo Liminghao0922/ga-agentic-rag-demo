@@ -1,6 +1,6 @@
 import unittest
 
-from config import (
+from src.config import (
     AUTH_API_KEY,
     AUTH_MANAGED_IDENTITY,
     ConfigError,

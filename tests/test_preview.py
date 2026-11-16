@@ -1,6 +1,6 @@
 import unittest
 
-from preview_client import extract_answer, parse_activity
+from src.preview_client import extract_answer, parse_activity
 
 # Shape taken from a real 2026-05-01-preview response.
 ACTIVITY = [

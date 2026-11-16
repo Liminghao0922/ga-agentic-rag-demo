@@ -24,8 +24,8 @@ from typing import Any
 
 import requests
 
-from clients import AzureCallError, _diagnose, _get, _post, search_headers
-from config import AppConfig
+from .clients import AzureCallError, _diagnose, _get, _post, search_headers
+from .config import AppConfig
 
 PREVIEW_API_VERSION = "2026-05-01-preview"
 TIMEOUT = 70

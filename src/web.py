@@ -25,15 +25,15 @@ from typing import Any
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request
 
-from clients import (
+from .clients import (
     AzureCallError,
     introspect,
     test_openai,
     test_search,
 )
-from config import ConfigError, build_config, config_from_env
-from modes import MODES, run_mode
-from preview_client import get_instructions, set_instructions
+from .config import ConfigError, build_config, config_from_env
+from .modes import MODES, run_mode
+from .preview_client import get_instructions, set_instructions
 
 MAX_INSTRUCTION_CHARS = 4000
 

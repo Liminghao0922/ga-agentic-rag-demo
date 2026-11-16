@@ -36,7 +36,7 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
 # Resource names are environment-specific, so they are not hardcoded here.
-# Precedence: explicit parameter > run-local.settings.json > .env > built-in name.
+# Precedence: explicit parameter > run-local.settings.json > built-in name.
 # run-local.settings.json is gitignored, so your own values never reach the repo.
 $settings = @{}
 if (Test-Path '.\run-local.settings.json') {
@@ -110,4 +110,4 @@ Write-Host ""
 Write-Host "  Ctrl+C to stop." -ForegroundColor DarkGray
 Write-Host ""
 
-& $python web.py
+& $python -m src.web

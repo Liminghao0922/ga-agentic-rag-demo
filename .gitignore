@@ -7,6 +7,7 @@
 run-local.settings.json
 setup/datasource.local.json
 *.pfx
+*.p12
 *.key
 *.pem
 *.publishsettings
@@ -14,8 +15,12 @@ secrets.json
 
 # Azure CLI / Bicep artifacts that can embed subscription and tenant IDs
 .azure/
+.copilot-azure/
+.bicep/
 *.parameters.json
 !*.parameters.example.json
+*.bicepparam
+!*.example.bicepparam
 
 # ------------------------------------------------------------------ python
 .venv/
@@ -27,8 +32,14 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.tox/
+.nox/
 .coverage
+.coverage.*
+coverage.xml
 htmlcov/
+build/
+dist/
 
 # --------------------------------------------------------------- artifacts
 # Exported traces embed indexed document content and the resolved config.
@@ -36,6 +47,9 @@ htmlcov/
 *-comparison.json
 ga-vs-preview.json
 agentic-rag-config.json
+*.log
+*.log.*
+logs/
 
 # Generated sample corpus is reproducible via data/generate_data.py.
 # Uncomment if you would rather not ship it:
