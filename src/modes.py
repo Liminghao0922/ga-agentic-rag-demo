@@ -1,15 +1,16 @@
-"""The two implementation modes the console compares.
+"""Application-side retrieval and a like-for-like GA/Preview service comparison.
 
-Each mode answers the same question through a different split of responsibility
-between Azure AI Search and the application:
+The application baseline and versioned service modes share one trace shape:
 
 ``gaApp``        GA API ``2026-04-01``. The application plans the query, builds the
                  OData filter, sends explicit intents, and generates the answer.
 
-``previewOnly``  Preview API ``2026-05-01-preview``, service defaults. The raw
-                 question goes out as ``messages``; Azure AI Search plans the
-                 queries and synthesizes the answer. The application supplies
-                 nothing beyond the question — no filter is injected.
+``previewOnly``  GA API ``2026-10-01``. Azure AI Search plans and answers from
+                 messages, with optional shared direct-retrieval context.
+                 The legacy mode ID is preserved.
+
+``previewService`` Preview API ``2026-11-01-preview``, same service-side pipeline,
+                   with optional request-local query hint overrides.
 
 Both runners return the same normalized trace so the two comparison panels render
 through identical code.
@@ -28,8 +29,8 @@ from .app import (
     extract_references,
 )
 from .clients import AzureCallError, TokenMeter, build_chat_fn, build_retrieve_fn
-from .config import SEARCH_API_VERSION, AppConfig
-from .preview_client import PREVIEW_API_VERSION, get_instructions, run_preview
+from .config import PREVIEW_API_VERSION, SEARCH_API_VERSION, AppConfig
+from .preview_client import SERVICE_API_VERSION, get_instructions, run_preview
 from .query_planner import plan_query
 
 MODES: dict[str, dict[str, str]] = {
@@ -43,11 +44,19 @@ MODES: dict[str, dict[str, str]] = {
     },
     "previewOnly": {
         "id": "previewOnly",
-        "label": "Search Preview API Only",
+        "label": "Search Service GA (2026-10-01)",
+        "apiVersion": SERVICE_API_VERSION,
+        "planning": "service",
+        "answering": "service",
+        "summary": "GA service planning and answers with shared direct/raw retrieval controls. Optional filterAddOn; no query hints.",
+    },
+    "previewService": {
+        "id": "previewService",
+        "label": "Search Service Preview (2026-11-01-preview)",
         "apiVersion": PREVIEW_API_VERSION,
         "planning": "service",
         "answering": "service",
-        "summary": "The raw question is sent as messages. Search plans the queries and synthesizes the answer with no application logic.",
+        "summary": "Same KB, question, direct/raw controls and budgets as GA, plus optional Preview queryHintOverrides.",
     },
 }
 
@@ -73,7 +82,7 @@ def _empty_search_cost() -> dict[str, Any]:
 
 
 def _search_cost(totals: dict[str, Any]) -> dict[str, Any]:
-    """Normalize preview activity totals, including reasoning in the subtotal.
+    """Normalize service activity totals, including reasoning in the subtotal.
 
     parse_activity's own totalTokens omits reasoning tokens; they are billed, so
     the comparison counts them here and shows them as a separate line.
@@ -256,14 +265,23 @@ def run_ga_app(user_query: str, config: AppConfig, plan_override: dict[str, Any]
     return trace
 
 
-def run_preview_only(user_query: str, config: AppConfig, plan_override: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Service defaults only: no application filter, no application answer."""
+def run_preview_only(
+    user_query: str,
+    config: AppConfig,
+    plan_override: dict[str, Any] | None = None,
+    *,
+    api_version: str = SERVICE_API_VERSION,
+) -> dict[str, Any]:
+    """Service planning with identical controls for both versioned modes."""
+    if plan_override is not None:
+        raise ValueError("Plan overrides are only supported by gaApp.")
     result = run_preview(
         user_query,
         config,
-        filter_expression=None,
+        filter_expression=config.service_filter or None,
         output_mode=config.preview_output_mode,
         reasoning_effort=config.preview_reasoning_effort,
+        api_version=api_version,
     )
     plan = result["plan"]
 
@@ -272,9 +290,11 @@ def run_preview_only(user_query: str, config: AppConfig, plan_override: dict[str
     # introspection; degrade rather than fail the whole comparison.
     instructions: dict[str, Any] = {"available": False}
     try:
-        current = get_instructions(config)
+        current = get_instructions(config, api_version)
         instructions = {
             "available": True,
+            "name": current.get("name"),
+            "model": current.get("model"),
             "retrievalInstructions": current.get("retrievalInstructions"),
             "answerInstructions": current.get("answerInstructions"),
         }
@@ -298,14 +318,55 @@ def run_preview_only(user_query: str, config: AppConfig, plan_override: dict[str
     ]
 
     references = result["references"]
+    searches = [s for r in plan["rounds"] for s in r["searches"]]
+    hints = config.preview_query_hints if api_version == PREVIEW_API_VERSION else None
+    hint_configuration = (
+        "unsupported" if api_version != PREVIEW_API_VERSION else
+        "sourceDefaults" if hints is None else
+        "requestOverride" if any(hints.values()) else
+        "disabled"
+    )
+    hint_generated = any(
+        (s.get("queryHintProcessing") or {}).get(key)
+        for s in searches for key in ("generatedFilter", "generatedBoost")
+    )
+    observations: list[str] = []
+    if not searches:
+        observations.append(
+            "No searchIndex queries were reported. Inspect the answer and activity; "
+            "an empty result is not proof of successful exclusion."
+        )
+    if hint_configuration == "sourceDefaults":
+        observations.append(
+            "No request-time query hints were sent. Only stored source hints, if configured, "
+            "can apply. Select Service API > Preview publisher hints to configure the demo."
+        )
+    if hint_configuration == "requestOverride" and not hint_generated:
+        observations.append(
+            "Query hint overrides were sent, but no generated filter or boost was "
+            "reported. Hint effectiveness is unconfirmed."
+        )
     return {
-        "mode": MODES["previewOnly"],
-        "apiVersion": PREVIEW_API_VERSION,
+        "mode": MODES["previewService" if api_version == PREVIEW_API_VERSION else "previewOnly"],
+        "apiVersion": api_version,
+        "knowledgeBase": config.preview_knowledge_base,
+        "knowledgeSource": config.knowledge_source,
+        "request": result["payload"],
+        "activity": (result.get("raw") or {}).get("activity") or [],
         "planning": {
             "by": "service",
             "planner": "service (modelQueryPlanning)",
+            "queryMode": config.service_query_mode,
             "queries": plan["generatedQueries"],
-            "filter": None,
+            "filter": config.service_filter or None,
+            "queryHints": hints,
+            "hintConfiguration": hint_configuration,
+            "observations": observations,
+            "generatedFilters": [
+                s["queryHintProcessing"]["generatedFilter"]
+                for s in searches
+                if (s.get("queryHintProcessing") or {}).get("generatedFilter")
+            ],
             "topic": None,
             "exclusions": [],
             "timeRange": None,
@@ -335,9 +396,18 @@ def run_preview_only(user_query: str, config: AppConfig, plan_override: dict[str
     }
 
 
+def run_preview_service(
+    user_query: str, config: AppConfig, plan_override: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    return run_preview_only(
+        user_query, config, plan_override, api_version=PREVIEW_API_VERSION
+    )
+
+
 RUNNERS: dict[str, Callable[..., dict[str, Any]]] = {
     "gaApp": run_ga_app,
     "previewOnly": run_preview_only,
+    "previewService": run_preview_service,
 }
 
 
@@ -352,9 +422,9 @@ def run_mode(
         raise ValueError(f"Unknown mode '{mode_id}'. Expected one of {', '.join(RUNNERS)}.")
     if mode_id != "gaApp":
         if config.mock_search:
-            raise ValueError("Preview modes need a real service; turn off mock mode.")
+            raise ValueError("The service-side mode needs a real service; turn off mock mode.")
         if not config.preview_knowledge_base:
-            raise ValueError("Set a preview knowledge base name to use the preview modes.")
+            raise ValueError("Set a service-side knowledge base name to use this mode.")
     trace = runner(user_query, config, plan_override)
     trace["query"] = user_query
     return trace

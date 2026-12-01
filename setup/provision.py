@@ -31,7 +31,7 @@ from typing import Any
 import requests
 
 API_VERSION = "2026-04-01"
-PREVIEW_API_VERSION = "2026-05-01-preview"
+SERVICE_API_VERSION = "2026-10-01"
 ROOT = Path(__file__).resolve().parent.parent
 SETUP_DIR = ROOT / "setup"
 DOCS_DIR = ROOT / "data" / "docs"
@@ -154,7 +154,7 @@ def main() -> None:
     parser.add_argument("--resource-group")
     parser.add_argument(
         "--preview-model-endpoint",
-        help="Azure OpenAI endpoint. Supplying it also creates a preview knowledge base with an LLM attached.",
+        help="Azure OpenAI endpoint. Supplying it also creates a service-side knowledge base with an LLM attached.",
     )
     parser.add_argument("--preview-model-deployment", default="gpt-5-mini")
     parser.add_argument("--preview-model-name", default="gpt-5-mini")
@@ -214,12 +214,12 @@ def main() -> None:
             "modelName": args.preview_model_name,
         }
         preview["retrievalReasoningEffort"] = {"kind": args.preview_reasoning_effort}
-        print(f"Knowledge base '{preview['name']}' (preview, LLM attached)")
+        print(f"Knowledge base '{preview['name']}' (service-side, LLM attached)")
         admin.put_object(
             f"knowledgebases('{quote(preview['name'])}')",
             preview,
             "created or updated",
-            api_version=PREVIEW_API_VERSION,
+            api_version=SERVICE_API_VERSION,
         )
 
     print("\nVerifying retrieval with an exclusion filter")

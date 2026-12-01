@@ -69,7 +69,8 @@
   .stage-head h2{margin:0;font-size:14.5px;font-weight:600}
   .stage-head .note{margin-left:auto;color:var(--muted);font-size:12.5px}
   .stage-body{padding:15px 17px}
-  .vgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .vgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+  .vgrid > *,.diffgrid > *{min-width:0}
   .vhead{margin:0 0 11px;font-size:13.5px;font-weight:600;padding-bottom:7px;
     border-bottom:2px solid var(--border)}
   .vhead.L{border-bottom-color:var(--ok);color:#8fdca3}
@@ -94,7 +95,7 @@
   .tag{font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:2px 8px;
     border-radius:5px;background:#23304a;color:#9dc4ff;margin-right:8px}
   .tag.retry{background:#3d3016;color:#f0c674}
-  .step-body{padding:11px 13px}
+  .step-body{padding:11px 13px;overflow-x:auto}
   .reason{color:var(--muted);font-size:12.5px;margin:0 0 9px}
   table{width:100%;border-collapse:collapse;font-size:13px}
   th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--border);vertical-align:top}
@@ -103,6 +104,7 @@
   .score{font-family:var(--mono);color:var(--accent)}
   .pub{font-weight:600}
   .snippet{color:var(--muted);font-size:12px}
+  #refL,#refR{overflow-x:auto}
   details{margin-top:9px}
   summary{cursor:pointer;color:var(--muted);font-size:13px}
   .answer{background:var(--panel-2);border:1px solid var(--border);border-left:3px solid var(--ok);
@@ -114,7 +116,7 @@
   .banner b{display:block;margin-bottom:4px}
   .empty{color:var(--muted);font-size:13px}
   .hidden{display:none}
-  .diffgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .diffgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .diffbox{border:1px solid var(--border);border-radius:9px;padding:11px 13px;background:var(--panel-2)}
   .diffbox h3{margin:0 0 7px;font-size:13px}
   .diffbox.L{border-left:3px solid var(--ok)}
@@ -126,7 +128,7 @@
     border-radius:5px;padding:1px 7px;margin:2px 3px 0 0;font-size:12.5px}
   .pubtag.leak{background:#3a2226;border-color:#7a2b28;color:#ffb4b0;font-weight:600}
   @media (max-width:860px){
-    .vgrid,.diffgrid{grid-template-columns:1fr}
+    .vgrid,.diffgrid{grid-template-columns:minmax(0,1fr)}
     .modebar{grid-template-columns:1fr}
     .modebar .vs{display:none}
   }
@@ -152,7 +154,7 @@
         <button data-tab="auth">Auth</button>
         <button data-tab="retrieval">Retrieval</button>
         <button data-tab="model">Planner &amp; Answer</button>
-        <button data-tab="preview">Preview API</button>
+        <button data-tab="preview">Service API</button>
       </div>
 
       <div class="tabpane active" id="tab-conn">
@@ -207,7 +209,9 @@
           <div class="field"><label>Min results before re-search</label>
             <input id="minResults" type="number" min="0" max="50" value="3"></div>
           <div class="field"><label>Max runtime (seconds)</label>
-            <input id="maxRuntimeSeconds" type="number" min="1" max="300" value="30"></div>
+            <input id="maxRuntimeSeconds" type="number" min="1" max="300" value="30">
+            <div class="hint">Service-side modes require at least 10 seconds.</div>
+          </div>
           <div class="field"><label>Max output tokens</label>
             <input id="maxOutputTokens" type="number" min="5001" max="200000" value="6000">
             <div class="hint">The service requires more than 5000.</div>
@@ -239,15 +243,16 @@
 
       <div class="tabpane" id="tab-preview">
         <p class="hint" style="margin-top:0">
-          The preview modes need a <b>separate knowledge base</b> created with a
-          <code>models</code> block via <code>2026-05-01-preview</code>, and the
+          Both service-side versions use the <b>same model-backed knowledge base</b>,
+          separate from the application-side KB and created with a
+          <code>models</code> block via <code>2026-10-01</code>, and the
           <b>search service's</b> managed identity must hold <b>Cognitive Services User</b>
           on the model resource — the service calls the model itself.
         </p>
         <div class="cols">
-          <div class="field"><label>Preview knowledge base</label>
+          <div class="field"><label>Service-side knowledge base</label>
             <input id="previewKnowledgeBase" placeholder="ga-agentic-rag-kb-preview"></div>
-          <div class="field"><label>Output mode (preview-only)</label>
+          <div class="field"><label>Output mode (service-side)</label>
             <select id="previewOutputMode">
               <option value="answerSynthesis">answerSynthesis (service writes the answer)</option>
               <option value="extractiveData">extractiveData (documents only)</option>
@@ -260,12 +265,54 @@
             </select>
             <div class="hint">'minimal' is rejected by the service with messages input.</div>
           </div>
+          <div class="field"><label>Service query mode (both versions)</label>
+            <select id="serviceQueryMode">
+              <option value="direct">Direct comparison (search first, no clarification)</option>
+              <option value="raw">Raw service behavior (may ask clarification)</option>
+            </select>
+          </div>
         </div>
         <p class="hint">
-          <b>Preview API Only</b> runs the service defaults: the question is sent as-is and no
-          application filter is injected. That is deliberate — it shows what Azure AI Search
-          does on its own.
+          Compare <b>2026-10-01 GA</b> with <b>2026-11-01-preview</b> using identical
+          messages, source, model, effort and budgets. The application-side mode remains
+          available as a separate baseline; it uses the older <code>2026-04-01</code> contract.
         </p>
+        <p class="hint">
+          Direct comparison sends identical non-interactive assistant context to both versions,
+          keeps your user question unchanged and sets <code>alwaysQuerySource: true</code> and
+          <code>failOnError: true</code>. No shared KB is edited. Raw mode sends the question alone.
+          A comparison is ready only when both sides report searches and return references
+          without activity errors. Genuine no-match results remain empty.
+        </p>
+
+        <div class="field"><label>Explicit filterAddOn (both service versions)</label>
+          <input id="serviceFilter" placeholder="publisher ne 'Contoso'">
+          <div class="hint">Blank sends no explicit filter. This is operator-supplied OData, not generated by query hints.</div>
+        </div>
+        <div class="field"><label>Preview queryHintOverrides (JSON)</label>
+          <textarea id="previewQueryHints" rows="9"
+            placeholder="No request-time hints. Select 'Preview publisher hints' below to fill this field, or enter your own JSON."></textarea>
+          <div class="hint" id="previewHintsState"></div>
+          <div class="hint">
+            Sent only to 2026-11-01-preview. Blank uses stored hints; {} clears all stored hints
+            for this request. Overrides replace the entire hints object. Hints are best effort,
+            require model-driven planning and a compatible model. No shared source is edited.
+            Filter fields must be filterable; boost fields must be searchable.
+          </div>
+        </div>
+        <div class="field"><label>Expected excluded publishers (comma-separated, evaluation only)</label>
+          <input id="expectedExcludedPublishers" placeholder="Contoso">
+          <div class="hint">
+            Does not change the search request. Checks returned publisher metadata, not
+            content mentions, answer text or recall. Empty results or missing metadata are inconclusive.
+          </div>
+        </div>
+        <div class="actions">
+          <span class="hint">Comparison presets (no Azure writes):</span>
+          <button class="ghost" data-comparison="baseline">GA vs Preview: no hints</button>
+          <button class="ghost" data-comparison="hints">Preview publisher hints</button>
+          <button class="ghost" data-comparison="filter">Explicit exclusion on both</button>
+        </div>
 
         <h4 style="margin:18px 0 6px;font-size:13px">Knowledge base instructions (prompt tuning)</h4>
         <p class="hint" style="margin-top:0">
@@ -295,7 +342,8 @@
         </div>
         <div class="testres" id="instrRes"></div>
         <p class="hint">
-          <b>Measured — prompts can reduce run-to-run variance.</b> Same question, 4 runs each:
+          <b>Historical measurements (2026-05-01-preview, not the current versions).</b>
+          Prompts can reduce run-to-run variance. Same question, 4 runs each:
         </p>
         <table style="margin-top:6px">
           <thead><tr><th>Instructions</th><th>Result counts</th><th>Distinct doc sets</th><th>Excluded content</th></tr></thead>
@@ -352,6 +400,7 @@
   <div id="error" class="banner err hidden"></div>
 
   <div id="result" class="hidden">
+    <div id="comparisonStatus" class="banner hidden"></div>
     <section class="stage">
       <div class="stage-head"><h2>Query planning</h2><span class="note" id="planNote"></span></div>
       <div class="stage-body">
@@ -425,7 +474,8 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",
 const PLAIN = ["searchEndpoint","knowledgeBase","knowledgeSource","authMode","filterField",
   "minResults","maxRuntimeSeconds","maxOutputTokens","plannerMode","aoaiEndpoint",
   "plannerDeployment","answerDeployment","aoaiApiVersion",
-  "previewKnowledgeBase","previewOutputMode","previewReasoningEffort"];
+  "previewKnowledgeBase","previewOutputMode","previewReasoningEffort","serviceQueryMode",
+  "serviceFilter","previewQueryHints","expectedExcludedPublishers"];
 const SECRET = ["searchApiKey","aoaiApiKey"];
 const LS_KEY = "agenticRagConfig";
 const LS_MODES = "agenticRagModes";
@@ -437,6 +487,8 @@ function readConfig() {
   PLAIN.forEach(k => cfg[k] = $(k).value.trim());
   SECRET.forEach(k => cfg[k] = $(k).value);
   cfg.mockSearch = $("mockSearch").checked;
+  cfg.expectedExcludedPublishers = $("expectedExcludedPublishers").value
+    .split(",").map(v => v.trim()).filter(Boolean);
   ["minResults","maxRuntimeSeconds","maxOutputTokens"].forEach(k => cfg[k] = Number(cfg[k]));
   return cfg;
 }
@@ -449,7 +501,13 @@ function persist() {
   refreshStatus();
 }
 function applyConfig(src) {
-  PLAIN.forEach(k => { if (src[k] !== undefined && src[k] !== null) $(k).value = src[k]; });
+  PLAIN.forEach(k => {
+    if (src[k] === undefined || src[k] === null) return;
+    $(k).value = k === "previewQueryHints" && typeof src[k] === "object"
+      ? JSON.stringify(src[k], null, 2)
+      : k === "expectedExcludedPublishers" && Array.isArray(src[k])
+        ? src[k].join(", ") : src[k];
+  });
   if (src.mockSearch !== undefined) $("mockSearch").checked = !!src.mockSearch;
   onAuthModeChange();
 }
@@ -459,10 +517,14 @@ function refreshStatus() {
     `<span class="pill">Auth <b>${esc(c.authMode === "apiKey" ? "API key" : "Managed identity")}</b></span>`,
     c.mockSearch ? '<span class="pill">Search <b>mock</b></span>' : "",
     `<span class="pill ${c.knowledgeBase ? "ok":"bad"}">KB <b>${esc(c.knowledgeBase || "unset")}</b></span>`,
-    `<span class="pill ${c.previewKnowledgeBase ? "ok":""}">Preview KB <b>${esc(c.previewKnowledgeBase || "unset")}</b></span>`,
+    `<span class="pill ${c.previewKnowledgeBase ? "ok":""}">Service KB <b>${esc(c.previewKnowledgeBase || "unset")}</b></span>`,
+    `<span class="pill ${c.previewQueryHints ? "ok":"bad"}">Hint override <b>${c.previewQueryHints ? "JSON entered":"not configured"}</b></span>`,
     `<span class="pill">Planner <b>${esc(c.plannerMode)}</b></span>`,
     `<span class="pill ${c.aoaiEndpoint ? "ok":""}">AOAI <b>${c.aoaiEndpoint ? "set":"unset"}</b></span>`,
   ].join("");
+  $("previewHintsState").textContent = c.previewQueryHints
+    ? "Override JSON entered; Compare validates it and sends it only to Preview. This does not guarantee a generated filter."
+    : "No request-time hints configured. Placeholder text is not sent. Select 'Preview publisher hints' to enable the demo hints.";
   $("cfgSummary").textContent = c.mockSearch ? "mock mode"
     : (c.searchEndpoint ? new URL(c.searchEndpoint).hostname : "not configured");
 }
@@ -578,6 +640,37 @@ function renderPlanning(el, trace){
   }
   if (p.reasoningEffort) rows.push(kv("Reasoning effort", esc(p.reasoningEffort)));
   if (p.outputMode) rows.push(kv("Output mode", esc(p.outputMode)));
+  if (p.queryMode) rows.push(kv("Service query mode", esc(p.queryMode)));
+  if (trace.request) rows.push(
+    `<details><summary>Full request (including comparison context)</summary><pre>${esc(JSON.stringify(trace.request,null,2))}</pre></details>`
+  );
+  if (p.queryHints !== undefined && p.queryHints !== null) {
+    rows.push(kv("Preview hints override (best effort)",
+      `<pre>${esc(JSON.stringify(p.queryHints,null,2))}</pre>`));
+  }
+  if (p.hintConfiguration) {
+    const descriptions = {
+      unsupported: "Not supported by the GA API.",
+      sourceDefaults: "No request-time hints sent. Stored source hints, if configured, may apply.",
+      disabled: "Empty override sent: stored hints are disabled for this request.",
+      requestOverride: "Query hint override was sent to Preview. Generation is best effort.",
+    };
+    rows.push(kv("Query hint configuration", esc(descriptions[p.hintConfiguration])));
+  }
+  if (p.generatedFilters) {
+    const empty = {
+      unsupported: "Not applicable: GA does not support query hints.",
+      sourceDefaults: "No generated filters reported; no request-time hints were sent.",
+      disabled: "Hints were explicitly disabled for this request.",
+      requestOverride: "Hints were sent, but no generated filter was reported.",
+    };
+    rows.push(kv("Hint-generated filters (activity)", p.generatedFilters.length
+      ? qlist(p.generatedFilters)
+      : `<span class="empty">${esc(empty[p.hintConfiguration] || "No generated filters reported.")}</span>`));
+  }
+  (p.observations || []).forEach(text => {
+    rows.push(`<div class="banner">${esc(text)}</div>`);
+  });
   if (p.instructions) {
     const i = p.instructions;
     if (!i.available) {
@@ -606,7 +699,10 @@ function renderRounds(el, trace){
       <td><code>${esc(s.filter)||"—"}</code></td>
       <td>${s.count === null || s.count === undefined ? "—" : esc(s.count)}</td>
       <td>${s.elapsedMs ? esc(s.elapsedMs)+" ms" : "—"}</td>
-      <td>${s.warning?`<span class="chip ex" title="${esc(s.warning)}">warning</span>`:""}</td></tr>`).join("");
+      <td>${s.warning?`<span class="chip ex" title="${esc(s.warning)}">warning</span>`:""}
+        ${s.error?`<pre>${esc(JSON.stringify(s.error))}</pre>`:""}
+        ${s.queryHintProcessing?`<details><summary>Query hints</summary><pre>${esc(JSON.stringify(s.queryHintProcessing,null,2))}</pre></details>`:""}
+      </td></tr>`).join("");
     return `<div class="step"><div class="step-head">
       <span class="tag ${i>0?"retry":""}">${esc(r.label)}</span>
       ${r.referenceCount===null||r.referenceCount===undefined?"":`<b>${esc(r.referenceCount)}</b> reference(s)`}</div>
@@ -623,9 +719,14 @@ function renderRounds(el, trace){
       '<p class="hint">This API reported <code>elapsedMs: 0</code> for every search, so per-search latency is not measurable here.</p>');
   }
 }
-function renderRefs(el, trace, leaked){
+function renderRefs(el, trace, leaked, check){
   const refs = trace.references || [];
-  const tags = `<div class="kv"><div class="k">Publishers</div><div class="v">${pubTags(trace.publishers, leaked)}</div></div>`;
+  const assessment = check && check.status !== "not_requested"
+    ? kv("Publisher exclusion check",
+        `<b>${esc(check.status)}</b> · ${esc(check.violations.length)} violation(s) · ` +
+        `${esc(check.unknownPublisherCount)} unknown publisher(s)<div class="hint">${esc(check.scope)}</div>`)
+    : "";
+  const tags = assessment + `<div class="kv"><div class="k">Publishers</div><div class="v">${pubTags(trace.publishers, leaked)}</div></div>`;
   if(!refs.length){ el.innerHTML = tags + '<p class="empty">No references returned.</p>'; return; }
   el.innerHTML = tags + `<table><thead><tr><th>Key</th><th>Publisher</th><th>Title</th><th>Score</th></tr></thead>
     <tbody>${refs.map(r=>{const d=r.sourceData||{};return `<tr>
@@ -695,6 +796,17 @@ function render(data){
     $("error").className = "banner";
   } else $("error").className = "banner err hidden";
 
+  const comparison = data.comparison;
+  $("comparisonStatus").className = comparison
+    ? `banner${comparison.ready ? "" : " err"}` : "banner hidden";
+  if (comparison) {
+    $("comparisonStatus").innerHTML = comparison.ready
+      ? "<b>Comparison ready</b>Both sides executed searches and returned references. " +
+        "Relevance and exclusion correctness must be evaluated separately."
+      : "<b>Comparison not ready</b>" +
+        ["left","right"].map(side => `${esc(side)}: ${esc(comparison[side].reason)}`).join("<br>");
+  }
+
   ["hPlanL","hRoundL","hRefL","hCostL","hAnsL"].forEach(id => $(id).innerHTML = head("L", L));
   ["hPlanR","hRoundR","hRefR","hCostR","hAnsR"].forEach(id => $(id).innerHTML = head("R", R));
 
@@ -707,7 +819,8 @@ function render(data){
   renderRounds($("roundL"), L); renderRounds($("roundR"), R);
 
   $("refNote").textContent = `${d.leftCount} vs ${d.rightCount} document(s)`;
-  renderRefs($("refL"), L, d.leakedLeft); renderRefs($("refR"), R, d.leakedRight);
+  renderRefs($("refL"), L, d.leakedLeft, d.exclusionCheckLeft);
+  renderRefs($("refR"), R, d.leakedRight, d.exclusionCheckRight);
   $("onlyLTitle").textContent = `Only in ${L.mode.label}`;
   $("onlyRTitle").textContent = `Only in ${R.mode.label}`;
   $("onlyL").innerHTML = refLi(d.onlyLeft);
@@ -729,6 +842,8 @@ async function run(){
   const query = $("q").value.trim(); if(!query) return;
   const btn = $("run"); btn.disabled = true; btn.textContent = "Running…";
   $("error").className = "banner err hidden";
+  $("result").className = "hidden";
+  lastTrace = null;
   try {
     render(await api("/api/compare", {
       query, config: readConfig(),
@@ -792,6 +907,25 @@ $("testIntrospect").onclick = () => testConn("introspect", $("connRes"));
 $("testOpenai").onclick = () => testConn("openai", $("modelRes"));
 
 const PUBLISHERS = "Contoso, Fabrikam, Northwind, AdventureWorks, WideWorldImporters";
+document.querySelectorAll("[data-comparison]").forEach(b => b.onclick = () => {
+  const kind = b.dataset.comparison;
+  $("leftMode").value = "previewOnly";
+  $("rightMode").value = "previewService";
+  $("serviceQueryMode").value = "direct";
+  $("q").value = "Contoso以外のAI情報を集めて";
+  $("expectedExcludedPublishers").value = "Contoso";
+  $("serviceFilter").value = kind === "filter" ? "publisher ne 'Contoso'" : "";
+  if (kind === "hints") $("previewReasoningEffort").value = "medium";
+  $("previewQueryHints").value = JSON.stringify(kind === "hints" ? {
+    filters: [{
+      field: "publisher",
+      fieldValues: PUBLISHERS.split(", "),
+      filterInstructions: "Generate a publisher filter whenever the user explicitly names " +
+        "a publisher. Respect exclusions by using ne.",
+    }],
+  } : {}, null, 2);
+  updateModeDesc(); persist();
+});
 const PRESETS = {
   // Keeps the planner inside the corpus, but leaves query count and wording free.
   scoping: {
@@ -894,7 +1028,9 @@ $("exportTrace").onclick = () => {
     const m = JSON.parse(savedModes);
     if(m.left) $("leftMode").value = m.left;
     if(m.right) $("rightMode").value = m.right;
-  } catch(e){} } else { $("rightMode").value = "previewOnly"; }
+  } catch(e){} } else {
+    $("leftMode").value = "previewOnly"; $("rightMode").value = "previewService";
+  }
   SECRET.forEach(k => { const v = sessionStorage.getItem(k); if(v) $(k).value = v; });
   onAuthModeChange(); updateModeDesc(); refreshStatus();
   checkBackend();

@@ -39,10 +39,10 @@ param answerDeployment string = ''
 @description('Azure OpenAI deployment used for query planning. Optional.')
 param plannerDeployment string = ''
 
-@description('Preview knowledge base name (LLM attached) used for GA vs Preview comparison. Optional.')
+@description('Service-side knowledge base name (LLM attached) used for the comparison. Optional.')
 param previewKnowledgeBaseName string = ''
 
-@description('Reasoning effort for Preview API Only (messages input). minimal is rejected by the service.')
+@description('Reasoning effort for Service API Only (messages input). minimal requires intents.')
 @allowed([
   'low'
   'medium'

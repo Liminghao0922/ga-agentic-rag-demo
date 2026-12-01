@@ -185,20 +185,20 @@ if ($OpenAiAccountName -and $OpenAiResourceGroup) {
         '--scope',$aoaiId,'--output','none') -What 'OpenAI role assignment'
     Write-Host "Granted 'Cognitive Services OpenAI User' on $OpenAiAccountName"
 
-    # A preview knowledge base calls the model from inside the search service, so
+    # A service-side knowledge base calls the model from inside the search service, so
     # the SEARCH service's own identity needs access too - not just the app's.
     if ($PreviewKnowledgeBase -and $SearchServiceName -and $SearchResourceGroup) {
         $searchMi = Invoke-Az @('resource','show','--name',$SearchServiceName,
             '--resource-type','Microsoft.Search/searchServices','--resource-group',$SearchResourceGroup,
             '--query','identity.principalId','--output','tsv') -What 'Search identity lookup'
         if ([string]::IsNullOrWhiteSpace($searchMi)) {
-            Write-Host "Search service has no managed identity. Enable one so the preview knowledge base can call the model:" -ForegroundColor Yellow
+            Write-Host "Search service has no managed identity. Enable one so the service-side knowledge base can call the model:" -ForegroundColor Yellow
             Write-Host "  az search service update --name $SearchServiceName --resource-group $SearchResourceGroup --identity-type SystemAssigned" -ForegroundColor Yellow
         } else {
             Invoke-Az @('role','assignment','create','--assignee-object-id',$searchMi,
                 '--assignee-principal-type','ServicePrincipal','--role','Cognitive Services User',
                 '--scope',$aoaiId,'--output','none') -What 'Search model role assignment'
-            Write-Host "Granted 'Cognitive Services User' to the search service identity (required by the preview knowledge base)"
+            Write-Host "Granted 'Cognitive Services User' to the search service identity (required by the service-side knowledge base)"
         }
     }
 } else {

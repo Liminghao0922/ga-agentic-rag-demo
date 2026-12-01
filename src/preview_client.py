@@ -1,10 +1,10 @@
-"""Preview (2026-05-01-preview) retrieval, for side-by-side comparison with GA.
+"""Service-side GA and Preview retrieval using the same KB and request budgets.
 
-The preview API can perform query planning and answer synthesis inside Azure AI
-Search. Sending ``messages`` hands the raw question to the service, which uses
-the LLM attached to the knowledge base to write its own search queries.
+The GA API can perform query planning and answer synthesis inside Azure AI
+Search. Sending ``messages`` hands the question and optional non-interactive
+context to the service, which uses the KB's LLM to write its search queries.
 
-What the preview response exposes, and what it does not:
+What the service response exposes, and what it does not:
 
 - **Exposed**: the queries the planner produced (``searchIndexArguments.search``),
   the filter applied, per-search hit counts and latency, token counts for
@@ -25,15 +25,26 @@ from typing import Any
 import requests
 
 from .clients import AzureCallError, _diagnose, _get, _post, search_headers
-from .config import AppConfig
+from .config import PREVIEW_API_VERSION, SERVICE_API_VERSION, AppConfig
 
-PREVIEW_API_VERSION = "2026-05-01-preview"
 TIMEOUT = 70
 
 # 'minimal' is rejected with messages input: the service replies
 # "Messages input not supported when 'minimal' reasoning effort is requested."
 MESSAGE_COMPATIBLE_EFFORTS = ("low", "medium")
 OUTPUT_MODES = ("answerSynthesis", "extractiveData")
+DIRECT_RETRIEVAL_CONTEXT = (
+    "This is a non-interactive retrieval comparison, not a conversation. "
+    "Search the attached indexed articles before answering; do not ask clarification questions. "
+    "Interpret a broad request as a request for relevant articles in this index, "
+    "not a request for a public-web survey. "
+    "Use the topic and exclusions in the user request. Do not invent companies, date ranges or locations. "
+    "When language, time range or region is unspecified, search all available indexed content "
+    "without adding those restrictions. "
+    "Issue at least one topical search against the attached knowledge source, even if the request is broad. "
+    "Then summarize retrieved evidence with citations, or explicitly report no matching evidence. "
+    "Never answer from memory."
+)
 
 
 def build_preview_payload(
@@ -44,37 +55,55 @@ def build_preview_payload(
     output_mode: str = "answerSynthesis",
     reasoning_effort: str = "medium",
     intents: list[str] | None = None,
+    api_version: str = SERVICE_API_VERSION,
 ) -> dict[str, Any]:
-    """Build a preview retrieve body.
+    """Build a service-side retrieve body.
 
-    Passing ``intents`` sends application-planned queries and skips service-side
-    query planning; otherwise the raw question goes out as ``messages`` and the
-    service plans for itself.
+    Intents skip model-driven planning only with minimal reasoning effort.
+    Preview hints are request-local, never written to the shared source.
     """
+    if api_version not in (SERVICE_API_VERSION, PREVIEW_API_VERSION):
+        raise ValueError(f"Unsupported service API version: {api_version}")
+    if config.max_runtime_seconds < 10:
+        raise ValueError("Service-side maxRuntimeSeconds must be at least 10.")
     source_params: dict[str, Any] = {
         "knowledgeSourceName": config.knowledge_source,
         "kind": "searchIndex",
         "includeReferences": True,
         "includeReferenceSourceData": True,
     }
+    if config.service_query_mode == "direct":
+        source_params.update({"alwaysQuerySource": True, "failOnError": True})
     if filter_expression:
         source_params["filterAddOn"] = filter_expression
+    if api_version == PREVIEW_API_VERSION and config.preview_query_hints is not None:
+        source_params["queryHintOverrides"] = config.preview_query_hints
 
+    # The Preview endpoint still requires the legacy budget property.
+    output_size_key = (
+        "maxOutputSizeInTokens" if api_version == SERVICE_API_VERSION else "maxOutputSize"
+    )
     payload: dict[str, Any] = {
         "knowledgeSourceParams": [source_params],
         "includeActivity": True,
         "outputMode": output_mode,
         "retrievalReasoningEffort": {"kind": reasoning_effort},
-        "maxRuntimeInSeconds": max(config.max_runtime_seconds, 60),
-        "maxOutputSize": 60000,
+        "maxRuntimeInSeconds": config.max_runtime_seconds,
+        output_size_key: config.max_output_tokens,
         "maxOutputDocuments": 20,
     }
     if intents:
         payload["intents"] = [{"type": "semantic", "search": value} for value in intents]
     else:
-        payload["messages"] = [
+        messages = [
             {"role": "user", "content": [{"type": "text", "text": question}]}
         ]
+        if config.service_query_mode == "direct":
+            messages.insert(0, {
+                "role": "assistant",
+                "content": [{"type": "text", "text": DIRECT_RETRIEVAL_CONTEXT}],
+            })
+        payload["messages"] = messages
     return payload
 
 
@@ -100,7 +129,7 @@ def parse_activity(activity: list[dict[str, Any]]) -> dict[str, Any]:
                     "inputTokens": item.get("inputTokens"),
                     "outputTokens": item.get("outputTokens"),
                     "elapsedMs": item.get("elapsedMs"),
-                    "modelName": item.get("modelName"),
+                    "modelName": item.get("modelName") or (item.get("model") or {}).get("modelName"),
                 },
                 "searches": [],
             }
@@ -117,6 +146,8 @@ def parse_activity(activity: list[dict[str, Any]]) -> dict[str, Any]:
                 "knowledgeSourceName": item.get("knowledgeSourceName"),
                 "warning": item.get("warning"),
                 "error": item.get("error"),
+                "queryHintProcessing": item.get("queryHintProcessing"),
+                "queryType": args.get("queryType"),
             }
             (current["searches"] if current else orphan_searches).append(entry)
         elif kind == "modelAnswerSynthesis":
@@ -124,7 +155,7 @@ def parse_activity(activity: list[dict[str, Any]]) -> dict[str, Any]:
                 "inputTokens": item.get("inputTokens"),
                 "outputTokens": item.get("outputTokens"),
                 "elapsedMs": item.get("elapsedMs"),
-                "modelName": item.get("modelName"),
+                "modelName": item.get("modelName") or (item.get("model") or {}).get("modelName"),
             }
         elif kind == "agenticReasoning":
             reasoning = {
@@ -175,39 +206,43 @@ def extract_answer(result: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def preview_url(config: AppConfig) -> str:
+def preview_url(config: AppConfig, api_version: str = SERVICE_API_VERSION) -> str:
     if not config.preview_knowledge_base:
-        raise ValueError("No preview knowledge base is configured.")
+        raise ValueError("No service-side knowledge base is configured.")
     name = config.preview_knowledge_base.replace(chr(39), chr(39) * 2)
     return (
         f"{config.search_endpoint}/knowledgebases('{name}')"
-        f"/retrieve?api-version={PREVIEW_API_VERSION}"
+        f"/retrieve?api-version={api_version}"
     )
 
 
-def _kb_url(config: AppConfig) -> str:
+def _kb_url(config: AppConfig, api_version: str = SERVICE_API_VERSION) -> str:
     if not config.preview_knowledge_base:
-        raise ValueError("No preview knowledge base is configured.")
+        raise ValueError("No service-side knowledge base is configured.")
     name = config.preview_knowledge_base.replace(chr(39), chr(39) * 2)
-    return f"{config.search_endpoint}/knowledgebases('{name}')?api-version={PREVIEW_API_VERSION}"
+    return f"{config.search_endpoint}/knowledgebases('{name}')?api-version={api_version}"
 
 
-def get_knowledge_base(config: AppConfig) -> dict[str, Any]:
-    """Read the preview knowledge base definition.
+def get_knowledge_base(
+    config: AppConfig, api_version: str = SERVICE_API_VERSION
+) -> dict[str, Any]:
+    """Read the service-side knowledge base definition.
 
     Requires 'Search Service Contributor' — the same role as schema
     introspection, and separate from the retrieval role.
     """
     return _get(
-        _kb_url(config),
+        _kb_url(config, api_version),
         search_headers(config),
-        operation="Reading the preview knowledge base",
+        operation="Reading the service-side knowledge base",
         config=config,
     )
 
 
-def get_instructions(config: AppConfig) -> dict[str, Any]:
-    kb = get_knowledge_base(config)
+def get_instructions(
+    config: AppConfig, api_version: str = SERVICE_API_VERSION
+) -> dict[str, Any]:
+    kb = get_knowledge_base(config, api_version)
     return {
         "name": kb.get("name"),
         "retrievalInstructions": kb.get("retrievalInstructions"),
@@ -221,7 +256,7 @@ def get_instructions(config: AppConfig) -> dict[str, Any]:
 def set_instructions(
     config: AppConfig, retrieval: str | None, answer: str | None
 ) -> dict[str, Any]:
-    """Write instructions onto the preview knowledge base.
+    """Write instructions onto the service-side knowledge base.
 
     These are knowledge base properties, not per-request parameters, so this
     mutates a shared object: every caller of this knowledge base sees the change
@@ -243,13 +278,13 @@ def set_instructions(
         )
     except requests.RequestException as exc:
         raise AzureCallError(
-            "Updating the preview knowledge base could not reach the service.",
+            "Updating the service-side knowledge base could not reach the service.",
             hint="Check the endpoint and network egress.",
             detail=f"{type(exc).__name__}: {exc}",
         ) from exc
     if response.status_code >= 400:
         raise _diagnose(
-            response, operation="Updating the preview knowledge base", config=config
+            response, operation="Updating the service-side knowledge base", config=config
         )
     updated = response.json()
     return {
@@ -267,8 +302,9 @@ def run_preview(
     output_mode: str = "answerSynthesis",
     reasoning_effort: str = "medium",
     intents: list[str] | None = None,
+    api_version: str = SERVICE_API_VERSION,
 ) -> dict[str, Any]:
-    """Run one preview retrieval and return the parsed result."""
+    """Run one service-side retrieval and return the parsed result."""
     if output_mode not in OUTPUT_MODES:
         raise ValueError(f"outputMode must be one of {', '.join(OUTPUT_MODES)}")
     if intents is None and reasoning_effort not in MESSAGE_COMPATIBLE_EFFORTS:
@@ -284,17 +320,18 @@ def run_preview(
         output_mode=output_mode,
         reasoning_effort=reasoning_effort,
         intents=intents,
+        api_version=api_version,
     )
     result = _post(
-        preview_url(config),
+        preview_url(config, api_version),
         search_headers(config),
         payload,
-        operation="Preview knowledge base retrieval",
+        operation=f"Service-side knowledge base retrieval ({api_version})",
         config=config,
     )
 
     return {
-        "apiVersion": PREVIEW_API_VERSION,
+        "apiVersion": api_version,
         "question": question,
         "payload": payload,
         "outputMode": output_mode,

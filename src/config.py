@@ -12,6 +12,7 @@ nothing is persisted server-side. Two rules drive this module:
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, field
@@ -34,6 +35,8 @@ DEPLOYMENT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\-.]{0,63}$")
 API_VERSION = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}(-preview)?$")
 
 SEARCH_API_VERSION = "2026-04-01"
+SERVICE_API_VERSION = "2026-10-01"
+PREVIEW_API_VERSION = "2026-11-01-preview"
 DEFAULT_AOAI_API_VERSION = "2024-10-21"
 # Azure AI Search admin keys and query keys are both opaque strings, so this is a
 # heuristic only: it flags the length class admin keys usually fall into.
@@ -94,6 +97,37 @@ def _bounded_int(value: Any, label: str, default: int, low: int, high: int) -> i
     return number
 
 
+def _query_hints(value: Any) -> dict[str, Any] | None:
+    if value is None or value == "":
+        return None
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError as exc:
+            raise ConfigError("previewQueryHints must be valid JSON.") from exc
+    if not isinstance(value, dict) or set(value) - {"filters", "boosts"}:
+        raise ConfigError("previewQueryHints must be an object with filters and/or boosts.")
+    if len(json.dumps(value)) > 16000:
+        raise ConfigError("previewQueryHints exceeds 16000 characters.")
+    for kind, hints in value.items():
+        if not isinstance(hints, list) or not all(isinstance(h, dict) for h in hints):
+            raise ConfigError(f"previewQueryHints.{kind} must be an array of objects.")
+        if any("autoConfiguration" in hint for hint in hints):
+            raise ConfigError(
+                "autoConfiguration is only supported on stored queryHints, "
+                "not request-time queryHintOverrides."
+            )
+    return value
+
+
+def _expected_publishers(value: Any) -> tuple[str, ...]:
+    if not isinstance(value, list) or len(value) > 20:
+        raise ConfigError("expectedExcludedPublishers must be an array of at most 20 names.")
+    if any(not isinstance(v, str) or not v.strip() or len(v) > 128 for v in value):
+        raise ConfigError("expectedExcludedPublishers must contain nonempty names up to 128 characters.")
+    return tuple(dict.fromkeys(v.strip() for v in value))
+
+
 @dataclass(frozen=True)
 class AppConfig:
     search_endpoint: str
@@ -118,6 +152,10 @@ class AppConfig:
     preview_knowledge_base: str = ""
     preview_output_mode: str = "answerSynthesis"
     preview_reasoning_effort: str = "medium"
+    service_query_mode: str = "direct"
+    service_filter: str = ""
+    preview_query_hints: dict[str, Any] | None = None
+    expected_excluded_publishers: tuple[str, ...] = ()
     warnings: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -157,6 +195,10 @@ class AppConfig:
             "previewKnowledgeBase": self.preview_knowledge_base,
             "previewOutputMode": self.preview_output_mode,
             "previewReasoningEffort": self.preview_reasoning_effort,
+            "serviceQueryMode": self.service_query_mode,
+            "serviceFilter": self.service_filter,
+            "previewQueryHints": self.preview_query_hints,
+            "expectedExcludedPublishers": list(self.expected_excluded_publishers),
             "warnings": list(self.warnings),
         }
 
@@ -241,6 +283,14 @@ def build_config(payload: dict[str, Any] | None) -> AppConfig:
             "'minimal' when the request uses messages input."
         )
 
+    service_filter = payload.get("serviceFilter", "")
+    if not isinstance(service_filter, str) or len(service_filter) > 4000:
+        raise ConfigError("serviceFilter must be a string up to 4000 characters.")
+
+    service_query_mode = payload.get("serviceQueryMode", "direct")
+    if service_query_mode not in ("direct", "raw"):
+        raise ConfigError("serviceQueryMode must be direct or raw.")
+
     config = AppConfig(
         search_endpoint=search_endpoint,
         knowledge_base=_name(payload.get("knowledgeBase"), "Knowledge base", OBJECT_NAME),
@@ -267,10 +317,16 @@ def build_config(payload: dict[str, Any] | None) -> AppConfig:
         answer_deployment=answer_deployment,
         mock_search=mock,
         preview_knowledge_base=_name(
-            payload.get("previewKnowledgeBase"), "Preview knowledge base", OBJECT_NAME, required=False
+            payload.get("previewKnowledgeBase"), "Service-side knowledge base", OBJECT_NAME, required=False
         ),
         preview_output_mode=preview_output_mode,
         preview_reasoning_effort=preview_effort,
+        service_query_mode=service_query_mode,
+        service_filter=service_filter.strip(),
+        preview_query_hints=_query_hints(payload.get("previewQueryHints")),
+        expected_excluded_publishers=_expected_publishers(
+            payload.get("expectedExcludedPublishers", [])
+        ),
         warnings=tuple(warnings),
     )
     return config
@@ -296,4 +352,8 @@ def config_from_env() -> dict[str, Any]:
         "previewKnowledgeBase": os.getenv("PREVIEW_KNOWLEDGE_BASE_NAME", ""),
         "previewOutputMode": os.getenv("PREVIEW_OUTPUT_MODE", "answerSynthesis"),
         "previewReasoningEffort": os.getenv("PREVIEW_REASONING_EFFORT", "medium"),
+        "serviceQueryMode": "direct",
+        "serviceFilter": "",
+        "previewQueryHints": None,
+        "expectedExcludedPublishers": [],
     }

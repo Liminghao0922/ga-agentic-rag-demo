@@ -1,8 +1,12 @@
 # Setup
 
-End-to-end setup for the GA-only Agentic RAG demo: sample data in Blob Storage,
-an Azure AI Search index, and a GA knowledge base queried with API version
-`2026-04-01`.
+End-to-end setup for the application-side baseline: sample data in Blob Storage,
+an Azure AI Search index, and a model-free knowledge base queried with API
+version `2026-04-01`. For the **2026-10-01 GA vs 2026-11-01-preview service**
+comparison, also create the model-backed KB described in the
+[README comparison guide](../README.md#comparison-modes). Both service versions
+reuse that KB and the same index/source; no Preview-specific reindexing is needed
+for request-time query hints.
 
 All commands are PowerShell and run from the repository root, not from `docs`.
 
@@ -149,10 +153,12 @@ Invoke-RestMethod -Method Put `
 ```
 
 `knowledge-base.json` intentionally has **no `models` block**. Service-side query
-planning is not used — the application sends explicit `intents`. Do not add a
-`models` block to the GA knowledge base. For service-side planning and answers,
-create a separate Preview knowledge base using the flags documented in
+planning is not used — the application sends explicit `intents`. Keep this
+model-free application baseline separate. For service-side planning and answers,
+create a separate model-backed knowledge base using the flags documented in
 [README](../README.md#provisioning-azure-resources).
+Despite their legacy `--preview-*` names, these flags create a KB through
+`2026-10-01` that the console queries through either service API version.
 
 ## 7. Configure the demo
 

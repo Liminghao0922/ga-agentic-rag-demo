@@ -1,9 +1,10 @@
 """Agentic RAG Debug Console.
 
-A stateless side-by-side comparison tool for two implementation modes:
+A stateless side-by-side comparison tool:
 
     gaApp        Search GA API + Application
-    previewOnly  Search Preview API Only
+    previewOnly  Search Service API Only
+    previewService Search Service Preview with optional query hints
 
 Every request carries its own configuration; nothing is stored server-side, so
 replicas scale freely and the container never becomes a credential store.
@@ -39,6 +40,8 @@ MAX_INSTRUCTION_CHARS = 4000
 
 SAMPLE_QUERIES = [
     "Contoso以外のAI情報を集めて",
+    "収録済みの記事（発行元はContoso、Fabrikam、Northwind、AdventureWorks、WideWorldImporters）から、Contoso以外の企業のAI関連製品・サービスの情報を集め、出典付きで要約してください。期間と地域は限定せず、追加質問せずに検索してください。",
+    "Search the indexed AI news articles from all publishers except Contoso. Exclude publisher Contoso with a metadata filter. Do not ask clarification questions. The indexed publishers are Contoso, Fabrikam, Northwind, AdventureWorks and WideWorldImporters.",
     "AIガバナンスの取り組みを教えて",
     "Collect AI infrastructure news excluding Northwind",
     "RAGの検索精度とAIセキュリティについて教えて",
@@ -126,9 +129,63 @@ def _describe(keys: list[str], details: dict[str, dict[str, Any]]) -> list[dict[
     ]
 
 
+def _exclusion_check(
+    references: list[dict[str, Any]], exclusions: list[str]
+) -> dict[str, Any]:
+    unknown = sum(not (r.get("sourceData") or {}).get("publisher") for r in references)
+    violations = [
+        {"docKey": r.get("docKey"), "publisher": r["sourceData"]["publisher"]}
+        for r in references
+        if (r.get("sourceData") or {}).get("publisher") in exclusions
+    ]
+    status = (
+        "not_requested" if not exclusions else
+        "fail" if violations else
+        "inconclusive" if not references or unknown else
+        "pass"
+    )
+    return {
+        "status": status,
+        "scope": "Returned reference publisher metadata only; not answer text or full-corpus recall.",
+        "expectedExcludedPublishers": exclusions,
+        "referenceCount": len(references),
+        "unknownPublisherCount": unknown,
+        "violations": violations,
+    }
+
+
+def _retrieval_check(trace: dict[str, Any]) -> dict[str, Any]:
+    searches = [
+        search
+        for round_ in trace["planning"].get("rounds") or []
+        for search in round_.get("searches") or []
+    ]
+    query_count = sum(bool(search.get("search")) for search in searches)
+    reference_count = len(trace["references"])
+    errors = any(search.get("error") for search in searches) or any(
+        activity.get("error") for activity in trace.get("activity") or []
+    )
+    if errors:
+        status, reason = "retrieval_error", "The service reported a retrieval or model error."
+    elif not query_count:
+        status, reason = "not_searched", (
+            "No executed search query was reported. A clarification answer is not retrieval."
+        )
+    elif not reference_count:
+        status, reason = "no_references", (
+            "Search ran but returned no references. Check the query, filters, corpus and output budget."
+        )
+    else:
+        status, reason = "ready", "Search ran and returned references."
+    return {
+        "status": status, "reason": reason,
+        "queryCount": query_count, "referenceCount": reference_count,
+    }
+
+
 @app.post("/api/kb-instructions")
 def api_kb_instructions():
-    """Read or write retrievalInstructions / answerInstructions on the preview KB.
+    """Read or write retrievalInstructions / answerInstructions on the service-side KB.
 
     These are knowledge base properties, not request parameters, so writing them
     mutates a shared object. The UI exposes this as an explicit action rather
@@ -166,8 +223,8 @@ def api_compare():
     if not user_query:
         return jsonify({"error": "query is required", "kind": "config"}), 400
 
-    left_mode = body.get("leftMode") or "gaApp"
-    right_mode = body.get("rightMode") or "previewOnly"
+    left_mode = body.get("leftMode") or "previewOnly"
+    right_mode = body.get("rightMode") or "previewService"
     try:
         config = build_config(body.get("config"))
         left = run_mode(left_mode, user_query, config, body.get("leftPlanOverride"))
@@ -189,7 +246,9 @@ def api_compare():
     exclusions = sorted(
         set(left["planning"].get("exclusions") or [])
         | set(right["planning"].get("exclusions") or [])
+        | set(config.expected_excluded_publishers)
     )
+    left_check, right_check = _retrieval_check(left), _retrieval_check(right)
 
     return jsonify(
         {
@@ -197,6 +256,11 @@ def api_compare():
             "left": left,
             "right": right,
             "config": config.redacted(),
+            "comparison": {
+                "ready": left_check["status"] == right_check["status"] == "ready",
+                "left": left_check,
+                "right": right_check,
+            },
             "diff": {
                 "leftCount": len(left_keys),
                 "rightCount": len(right_keys),
@@ -206,6 +270,8 @@ def api_compare():
                 "exclusions": exclusions,
                 "leakedLeft": [e for e in exclusions if left["publishers"].get(e)],
                 "leakedRight": [e for e in exclusions if right["publishers"].get(e)],
+                "exclusionCheckLeft": _exclusion_check(left["references"], exclusions),
+                "exclusionCheckRight": _exclusion_check(right["references"], exclusions),
             },
         }
     )

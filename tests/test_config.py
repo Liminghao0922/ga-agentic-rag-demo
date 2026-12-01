@@ -144,6 +144,39 @@ class RedactionTests(unittest.TestCase):
 
 
 class PreviewConfigTests(unittest.TestCase):
+    def test_service_query_mode_defaults_to_direct_but_can_use_raw(self):
+        self.assertEqual(build_config(BASE).service_query_mode, "direct")
+        cfg = build_config({**BASE, "serviceQueryMode": "raw"})
+        self.assertEqual(cfg.service_query_mode, "raw")
+        self.assertEqual(cfg.redacted()["serviceQueryMode"], "raw")
+        for value in ("invalid", 1, []):
+            with self.subTest(value=value), self.assertRaises(ConfigError):
+                build_config({**BASE, "serviceQueryMode": value})
+
+    def test_request_hints_accept_json_and_preserve_empty_override(self):
+        cfg = build_config({**BASE, "previewQueryHints": '{"filters": []}'})
+        self.assertEqual(cfg.preview_query_hints, {"filters": []})
+        self.assertEqual(build_config({**BASE, "previewQueryHints": "{}"}).preview_query_hints, {})
+        self.assertIsNone(build_config(BASE).preview_query_hints)
+
+    def test_invalid_request_hints_are_rejected(self):
+        for value in ("{", "[]", {"filters": {}}, {"filters": [1]}, {"unknown": []},
+                      {"filters": [{"field": "publisher", "autoConfiguration": {}}]}):
+            with self.subTest(value=value), self.assertRaises(ConfigError):
+                build_config({**BASE, "previewQueryHints": value})
+
+    def test_exclusion_evaluation_and_explicit_filter_are_separate(self):
+        cfg = build_config({
+            **BASE, "expectedExcludedPublishers": ["Contoso", "Contoso", " Northwind "],
+            "serviceFilter": "publisher ne 'Contoso'",
+        })
+        self.assertEqual(cfg.expected_excluded_publishers, ("Contoso", "Northwind"))
+        self.assertEqual(cfg.service_filter, "publisher ne 'Contoso'")
+        self.assertEqual(cfg.redacted()["expectedExcludedPublishers"], ["Contoso", "Northwind"])
+        for value in ("Contoso", [None], [""], ["a" * 129]):
+            with self.subTest(value=value), self.assertRaises(ConfigError):
+                build_config({**BASE, "expectedExcludedPublishers": value})
+
     def test_preview_defaults(self):
         cfg = build_config(BASE)
         self.assertEqual(cfg.preview_knowledge_base, "")

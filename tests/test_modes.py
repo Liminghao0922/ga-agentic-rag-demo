@@ -15,8 +15,8 @@ BASE = {
 
 
 class ModeCatalogTests(unittest.TestCase):
-    def test_two_modes_exist(self):
-        self.assertEqual(set(MODES), {"gaApp", "previewOnly"})
+    def test_comparison_modes_exist(self):
+        self.assertEqual(set(MODES), {"gaApp", "previewOnly", "previewService"})
 
     def test_each_mode_declares_responsibility_split(self):
         for mode in MODES.values():
@@ -27,7 +27,8 @@ class ModeCatalogTests(unittest.TestCase):
 
     def test_api_versions(self):
         self.assertEqual(MODES["gaApp"]["apiVersion"], "2026-04-01")
-        self.assertEqual(MODES["previewOnly"]["apiVersion"], "2026-05-01-preview")
+        self.assertEqual(MODES["previewOnly"]["apiVersion"], "2026-10-01")
+        self.assertEqual(MODES["previewService"]["apiVersion"], "2026-11-01-preview")
 
     def test_modes_sit_on_opposite_sides_of_the_split(self):
         self.assertEqual(MODES["gaApp"]["planning"], "application")
@@ -56,10 +57,98 @@ class ModeGuardTests(unittest.TestCase):
         cfg = build_config({**BASE, "mockSearch": False})
         with self.assertRaises(ValueError) as ctx:
             run_mode("previewOnly", "q", cfg)
-        self.assertIn("preview knowledge base", str(ctx.exception).lower())
+        self.assertIn("service-side knowledge base", str(ctx.exception).lower())
 
 
 class PreviewInstructionAccessTests(unittest.TestCase):
+    def test_missing_disabled_and_sent_hints_are_distinguished_in_the_trace(self):
+        result = {
+            "plan": {
+                "rounds": [{"planning": None, "searches": [{"search": "AI"}]}],
+                "generatedQueries": ["AI"], "replanned": False, "totals": {},
+            },
+            "payload": {}, "references": [], "answer": "", "answerIsSynthesized": False,
+            "reasoningEffort": "medium", "outputMode": "extractiveData",
+        }
+        cases = (
+            ("previewOnly", None, "unsupported"),
+            ("previewService", None, "sourceDefaults"),
+            ("previewService", {}, "disabled"),
+            ("previewService", {"filters": []}, "disabled"),
+            ("previewService", {"filters": [{"field": "publisher", "fieldValues": ["Contoso"]}]},
+             "requestOverride"),
+        )
+        with (
+            patch("src.modes.run_preview", return_value=result),
+            patch("src.modes.get_instructions", return_value={}),
+        ):
+            for mode, hints, expected in cases:
+                with self.subTest(mode=mode, hints=hints):
+                    config = build_config({
+                        **BASE, "previewKnowledgeBase": "kb-preview", "previewQueryHints": hints,
+                    })
+                    trace = run_mode(mode, "AI", config)
+                    plan = trace["planning"]
+                    self.assertEqual(plan["hintConfiguration"], expected)
+                    self.assertEqual(
+                        any("No request-time" in o for o in plan["observations"]),
+                        expected == "sourceDefaults",
+                    )
+                    self.assertEqual(
+                        any("unconfirmed" in o for o in plan["observations"]),
+                        expected == "requestOverride",
+                    )
+
+    def test_generated_filter_is_reported_from_activity_not_inferred_from_results(self):
+        config = build_config({
+            **BASE, "previewKnowledgeBase": "kb-preview",
+            "previewQueryHints": {"filters": [{"field": "publisher", "fieldValues": ["Contoso"]}]},
+        })
+        result = {
+            "plan": {
+                "rounds": [{"planning": None, "searches": [{
+                    "search": "AI", "queryHintProcessing": {"generatedFilter": "publisher ne 'Contoso'"},
+                }]}],
+                "generatedQueries": ["AI"], "replanned": False, "totals": {},
+            },
+            "payload": {}, "references": [], "answer": "", "answerIsSynthesized": False,
+            "reasoningEffort": "medium", "outputMode": "extractiveData",
+        }
+        with (
+            patch("src.modes.run_preview", return_value=result),
+            patch("src.modes.get_instructions", return_value={}),
+        ):
+            trace = run_mode("previewService", "AI", config)
+        self.assertEqual(trace["planning"]["generatedFilters"], ["publisher ne 'Contoso'"])
+        self.assertEqual(trace["planning"]["observations"], [])
+
+    def test_versioned_service_modes_share_controls_but_route_to_different_apis(self):
+        config = build_config({
+            **BASE, "previewKnowledgeBase": "kb-preview",
+            "serviceFilter": "publisher ne 'Contoso'",
+            "previewQueryHints": {"filters": [{"field": "publisher", "fieldValues": ["Contoso"]}]},
+        })
+        result = {
+            "plan": {"rounds": [], "generatedQueries": [], "replanned": False, "totals": {}},
+            "payload": {}, "references": [], "answer": "", "answerIsSynthesized": False,
+            "reasoningEffort": "low", "outputMode": "extractiveData",
+        }
+        with (
+            patch("src.modes.run_preview", return_value=result) as retrieve,
+            patch("src.modes.get_instructions", return_value={}),
+        ):
+            for mode, version in (("previewOnly", "2026-10-01"),
+                                  ("previewService", "2026-11-01-preview")):
+                trace = run_mode(mode, "AI", config)
+                self.assertEqual(trace["apiVersion"], version)
+                self.assertEqual(trace["mode"]["id"], mode)
+                self.assertEqual(trace["planning"]["filter"], "publisher ne 'Contoso'")
+                self.assertEqual(retrieve.call_args.kwargs["api_version"], version)
+                self.assertEqual(retrieve.call_args.kwargs["filter_expression"], "publisher ne 'Contoso'")
+            self.assertEqual(trace["planning"]["queryHints"], config.preview_query_hints)
+            self.assertTrue(any("unconfirmed" in o for o in trace["planning"]["observations"]))
+            self.assertTrue(any("No searchIndex" in o for o in trace["planning"]["observations"]))
+
     def test_denied_optional_instructions_preserve_retrieval_and_answer(self):
         config = build_config({**BASE, "previewKnowledgeBase": "kb-preview"})
         reference = {"docKey": "doc-1", "sourceData": {"publisher": "Fabrikam"}}
